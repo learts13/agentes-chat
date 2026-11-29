@@ -103,6 +103,7 @@ export function ChatDock({
   longFromField,
   mentionCard,
   onType,
+  onFocusField,
   orgId,
   dmAgentId,
   quote,
@@ -110,6 +111,7 @@ export function ChatDock({
   afterVoice,
   voiceFromField,
   voiceTakeBack,
+  voiceAsk,
   onRecording,
   admin,
   join,
@@ -154,11 +156,13 @@ export function ChatDock({
     | "longFromField"
     | "mentionCard"
     | "onType"
+    | "onFocusField"
     | "quote"
     | "voiceOn"
     | "afterVoice"
     | "voiceFromField"
     | "voiceTakeBack"
+    | "voiceAsk"
     | "onRecording"
   > & {
     lift: number;
@@ -310,6 +314,7 @@ export function ChatDock({
               {...(canAttach ? { onLongAsFile: longFromField } : {})}
               mention={mentionCard}
               onType={onType}
+              onFocusField={onFocusField}
               orgId={orgId}
               channelId={channelId}
               threadId={threadId}
@@ -320,6 +325,7 @@ export function ChatDock({
               onVoiceSent={afterVoice}
               prepareVoice={voiceFromField}
               voiceTakeBack={voiceTakeBack}
+              voiceAsk={voiceAsk}
               onRecording={onRecording}
             />
           </Animated.View>

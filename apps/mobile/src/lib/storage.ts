@@ -72,6 +72,8 @@ export const STORED = {
   threadsCollapsed: "threads-collapsed",
   /** Agentes' groups the person collapsed, in every workspace (JSON list of group ids). */
   agentGroupsCollapsed: "agent-groups-collapsed",
+  /** The task manager's folded sections the person opened ("Terminadas hoje" folds by default; JSON list). */
+  taskManagerOpened: "task-manager-opened",
   /** An invitation opened before signing in: dealt with once the person is in (features/auth/invite.ts). */
   invite: "invite",
   /** The request this phone made through a link, with the key that signs in once approved (features/auth/invite.ts). */
@@ -92,6 +94,8 @@ export const STORED = {
   doubleTapTaught: "double-tap-taught",
   /** `<user id>.<org id>` entries (JSON list): the right hand's DM was opened there, so its "Novo" is gone. */
   rightHandSeen: "right-hand-seen",
+  /** Who has seen the microphone's first-press sheet where voice doesn't become text yet (JSON list of user ids). */
+  voiceSetupSeen: "voice-setup-seen",
   /** The speed voice messages play at on this phone: "1", "1.5" or "2" (features/voice/speed.ts). */
   voiceSpeed: "voice-speed",
   /** The person held the send button to stop an agent and send once: the composer's hint is over ("1"). */
@@ -108,4 +112,10 @@ export async function clearStoredValues(): Promise<void> {
 export const rightHandSeen = seenList(
   () => readValueSync(STORED.rightHandSeen),
   (value) => writeValueSync(STORED.rightHandSeen, value),
+);
+
+/** The microphone's first-press sheet where voice doesn't become text yet (`VoiceSetupSheet`), by user id. */
+export const voiceSetupSeen = seenList(
+  () => readValueSync(STORED.voiceSetupSeen),
+  (value) => writeValueSync(STORED.voiceSetupSeen, value),
 );
