@@ -56,6 +56,7 @@ import {
   machineReasonText,
   oneClickTerminal,
   PAUSE_CHOICES,
+  pairCommand,
   pauseChoiceText,
   pausedByText,
   pauseUntil,
@@ -78,6 +79,7 @@ import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
 import { SvgXml } from "react-native-svg";
 import { ComputerPortrait } from "@/computer/ComputerPortrait";
+import { serverUrl } from "@/lib/server";
 import { useOrg } from "@/providers/org";
 import {
   Button,
@@ -99,6 +101,7 @@ import { openPage } from "../ai/parts";
 import { openComputer } from "../computer/AgentComputerRow";
 import { ComputerSection } from "../devices/ComputerSection";
 import { findDevice } from "../devices/logic";
+import { ProxySection } from "../devices/ProxySection";
 import { PermissionWaits, StatusLine } from "../devices/parts";
 import { useDevices } from "../devices/queries";
 import { MachineToolButton } from "../devices/ToolOneClick";
@@ -295,11 +298,13 @@ function MachinePage({ machineId }: { machineId: string }) {
   // Offline with a known cause: the sentence with its way out, in place of the row's short words.
   const s = device?.status;
   const causeLine =
-    s?.kind === "offline" && s.cause && s.lastSeenAt
-      ? offlineCauseText(t, s.cause, clockAt(i18n.language, s.lastSeenAt), "line", terminalInstall(m))
-      : device
-        ? taskLimitLine(t, device, mayChangeTasks(device, meId ?? "", can(org, "configure")))
-        : null;
+    s?.kind === "offline" && s.elsewhere
+      ? t("devices.line.offlineElsewhere")
+      : s?.kind === "offline" && s.cause && s.lastSeenAt
+        ? offlineCauseText(t, s.cause, clockAt(i18n.language, s.lastSeenAt), "line", terminalInstall(m))
+        : device
+          ? taskLimitLine(t, device, mayChangeTasks(device, meId ?? "", can(org, "configure")))
+          : null;
   const egressIp = managed && m.online ? (m.egress?.ip ?? null) : null;
   const flag = egressIp ? countryFlagSvg(m.egress?.country) : null;
 
@@ -337,6 +342,15 @@ function MachinePage({ machineId }: { machineId: string }) {
               <CommandBlock command={RUNNER_UPDATE_COMMAND} />
             </>
           ) : null}
+        </>
+      ) : null}
+
+      {m.canManage && s?.kind === "offline" && s.elsewhere && terminalInstall(m) ? (
+        <>
+          <Gap />
+          <GroupedFooter>{t("devices.bringBack")}</GroupedFooter>
+          <Gap />
+          <CommandBlock command={pairCommand(serverUrl())} />
         </>
       ) : null}
 
@@ -405,6 +419,7 @@ function MachinePage({ machineId }: { machineId: string }) {
       ) : null}
 
       {device ? <ComputerSection device={device} name={title} /> : null}
+      <ProxySection machineId={m.id} canChange={m.canManage} />
 
       {m.agents.length > 0 ? (
         <>
@@ -1183,7 +1198,6 @@ export function FolderScreen({ machineId, path }: { machineId: string; path: str
 /** Renomear, pushed over a computer's page: its name (how people and agents see it); "Salvar" saves and goes back. */
 export function RenameMachineScreen({ machineId }: { machineId: string }) {
   const { t } = useTranslation();
-  const toast = useToast();
   const orgId = useOrgId();
   const machines = useMachines(orgId);
   const action = useMachineAction(orgId);
@@ -1202,7 +1216,6 @@ export function RenameMachineScreen({ machineId }: { machineId: string }) {
       {
         onSuccess: () => {
           successHaptic();
-          toast({ title: t("machines.renamed", { name: clean }), icon: "check" });
           leave();
           goBack();
         },

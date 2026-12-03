@@ -38,7 +38,14 @@ import {
 } from "@agenteschat/client/lib/devices";
 import { errorText } from "@agenteschat/client/lib/errors";
 import { clockAt } from "@agenteschat/client/lib/format";
-import { isPaused, PAUSE_CHOICES, pauseChoiceText, pausedByText, pauseUntil } from "@agenteschat/client/lib/machines";
+import {
+  isPaused,
+  PAUSE_CHOICES,
+  pairCommand,
+  pauseChoiceText,
+  pausedByText,
+  pauseUntil,
+} from "@agenteschat/client/lib/machines";
 import { can } from "@agenteschat/client/lib/permissions";
 import { isPersonal } from "@agenteschat/client/lib/workspace-mode";
 import {
@@ -64,6 +71,7 @@ import {
 import { Link, useNavigate } from "@tanstack/react-router";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { AgentProxyCard } from "@/components/computer/AgentProxy";
 import { ErrorState, LoadingList } from "@/components/Loading";
 import { MachineAccessCards, MachineAgents, MachineFactsExtra, MachinePage } from "@/components/Machines";
 import { CommandBlock, MaintenanceHint } from "@/components/machine-bits";
@@ -369,6 +377,7 @@ function ComputerPage({ machineId }: { machineId: string }) {
             kind: "offline",
             lastSeenAt: machine.lastSeenAt,
             ...(machine.offlineCause ? { cause: machine.offlineCause } : {}),
+            ...(machine.movedAway ? { elsewhere: true as const } : {}),
           }
         : d.status;
   const owner = d.ownerUserId === me.user.id;
@@ -479,6 +488,12 @@ function ComputerPage({ machineId }: { machineId: string }) {
           <>
             <span className="small muted">{t(`machines.runnerBehind.${machine.update}`, { computer: d.name })}</span>
             {machine.update === "command" && <CommandBlock command={RUNNER_UPDATE_COMMAND} />}
+          </>
+        )}
+        {machine?.canManage && status.kind === "offline" && status.elsewhere && terminalInstall(machine) && (
+          <>
+            <span className="small muted">{t("devices.bringBack")}</span>
+            <CommandBlock command={pairCommand(window.location.origin)} />
           </>
         )}
         {machine?.canManage && doctorShown(status, machine) && (
@@ -698,6 +713,7 @@ function ComputerPage({ machineId }: { machineId: string }) {
         <WifiIphoneOffer host={d} card />
       )}
       {machine && <MachineAccessCards machine={machine} />}
+      {machine && <AgentProxyCard machineId={machine.id} canChange={d.mayManage} />}
       {d.mayManage && (
         <div>
           <Button size="sm" variant="danger" icon={host ? "block" : "trash"} onClick={() => setRemoving(target)}>
