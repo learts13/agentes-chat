@@ -3992,17 +3992,23 @@
     "lead": "Kapan {{name}} bertanya kepada seseorang sebelum bertindak.",
     "always": {
       "title": "Selalu tanya",
-      "text": "Bertanya sebelum mengubah apa pun, di sini, di komputernya, atau di aplikasi."
+      "text": "Bertanya sebelum mengubah apa pun, di sini, di komputernya, atau di aplikasi.",
+      "when": "Selalu"
     },
     "risky": {
       "title": "Hanya yang berisiko",
-      "text": "Bertanya sebelum menghapus, mengirim, atau membayar."
+      "text": "Bertanya sebelum menghapus, mengirim, atau membayar.",
+      "when": "Hanya jika berisiko"
     },
     "never": {
       "title": "Jangan pernah tanya",
-      "text": "Tidak pernah bertanya, termasuk untuk merge, deploy, pembayaran, dan rutinitas."
+      "text": "Tidak pernah bertanya, termasuk untuk merge, deploy, pembayaran, dan rutinitas.",
+      "when": "Tidak pernah"
     },
     "change": "Ubah kapan bertanya",
+    "whenAsks": "Tanya sebelum bertindak",
+    "likeWorkspace": "seperti workspace",
+    "whenAsksLine": "Tanya sebelum bertindak: {{level}}",
     "now": "{{name}} sekarang: {{level}}.",
     "nowEveryAgent": "Semua agen sekarang: {{level}}.",
     "undo": "Urungkan",
@@ -5510,8 +5516,8 @@
     "summary": {
       "waiting_other": "{{count}} hal menunggumu",
       "calm": "Tidak ada yang menunggumu saat ini.",
-      "new": "Ruang kerjamu sudah siap. Mulai dari sini.",
-      "newPersonal": "Semua sudah siap. Mulai dari sini."
+      "ready": "Ruang kerjamu sudah siap.",
+      "readyPersonal": "Semua sudah siap."
     },
     "start": {
       "label": "Saat aplikasi dibuka",
@@ -5555,7 +5561,7 @@
       "title": "Semua beres",
       "text": "Agenmu akan memberi tahu di sini saat mereka membutuhkanmu."
     },
-    "firstRun": "Lanjutkan dari terakhir · {{done}} dari {{total}}"
+    "firstRun": "Langkah pertama · {{done}} dari {{total}}"
   },
   "notifications": {
     "title": "Kotak masuk",
@@ -6961,6 +6967,15 @@
     "leftOutBy": "Tidak diterapkan oleh {{name}}",
     "leftOutBy_female": "Tidak diterapkan oleh {{name}}",
     "leftOut": "Tidak diterapkan",
+    "reviewLine": {
+      "noReview": "Tidak diterapkan: tidak ada akun AI di sini yang bisa meninjaunya. Tambahkan satu dengan kunci API di Pengaturan › AI dan pemakaian, atau lakukan perubahannya sendiri.",
+      "noAnswer": "Peninjauan tidak memberi jawaban soal ini.",
+      "leftOut": "Peninjauan tidak melihat alasan untuk menerapkannya sekarang.",
+      "ruleRefused": "Aturan yang akan ditambahkannya ditolak oleh pemeriksaan konten.",
+      "noRule": "Pelajaran ini tidak menghasilkan aturan yang cocok dengan instruksi saat ini.",
+      "nobodyMay": "Tidak ada orang di ruang kerja yang boleh membuat perubahan ini.",
+      "notApplied": "Tidak bisa diterapkan seperti yang diusulkan."
+    },
     "undoneBy": "Diurungkan oleh {{name}}",
     "undoneByYou": "Diurungkan olehmu",
     "undo": "Urungkan",
@@ -11458,6 +11473,18 @@
     "pcText": "jalankan di PC {{name}}",
     "pcText_female": "jalankan di PC {{name}}",
     "pcInsert": "jalankan ini di PC-mu: ",
+    "add": {
+      "button": "Tambah",
+      "tipAttach": "lampirkan",
+      "tipEmoji": "emoji",
+      "tipAgent": "agen",
+      "tipCommand": "perintah",
+      "attachText": "Dari komputer, atau seret ke sini",
+      "emojiText": "Atau ketik : dan namanya",
+      "mention": "Panggil agen",
+      "mentionText": "Atau ketik @ dan namanya",
+      "commandsText": "Atau ketik / di awal"
+    },
     "format": {
       "toolbar": "Format",
       "bold": "Tebal",
@@ -21326,7 +21353,13 @@
       "bars": "Batang",
       "line": "Garis",
       "list": "Daftar",
-      "text": "Ringkasan"
+      "text": "Ringkasan",
+      "stats": "Berdampingan",
+      "rank": "Peringkat",
+      "days": "Hari",
+      "status": "Kesehatan",
+      "funnel": "Corong",
+      "share": "Bagian dari keseluruhan"
     },
     "schedules": {
       "half": "Setiap 30 menit",
@@ -21361,9 +21394,9 @@
       "l": "Besar"
     },
     "sizeHints": {
-      "s": "Satu kotak",
+      "s": "Satu kolom",
       "m": "Dua kolom",
-      "l": "Dua kolom, dua baris"
+      "l": "Dua kolom, grafik lebih besar"
     },
     "status": {
       "building": "{{name}} sedang membuat widget dan rutinitas yang akan memperbaruinya…",
@@ -21371,6 +21404,15 @@
       "failed": "Tidak diperbarui"
     },
     "foot": "{{name}} · {{when}} · {{schedule}}",
+    "doing": {
+      "building": "sedang membuat…",
+      "updating": "sedang memperbarui…"
+    },
+    "kindWords": {
+      "went": "{{pct}} lanjut",
+      "fewer": "lebih sedikit",
+      "more": "lebih banyak"
+    },
     "failure": {
       "resolve": "Selesaikan",
       "agent_reported": "{{detail}}",
@@ -21732,7 +21774,13 @@
         "bars": "Beberapa nilai berdampingan",
         "line": "Perubahannya dari waktu ke waktu",
         "list": "Daftar singkat berisi beberapa item",
-        "text": "Beberapa kalimat yang merangkumnya"
+        "text": "Beberapa kalimat yang merangkumnya",
+        "stats": "Beberapa angka dari satu topik, berdampingan",
+        "rank": "Peringkat dengan batang mendatar",
+        "days": "Satu kotak per hari, selama berminggu-minggu",
+        "status": "Kondisi tiap layanan, dengan pemeriksaan terakhirnya",
+        "funnel": "Langkah yang kehilangan orang di tengah jalan",
+        "share": "Bagian-bagian dari keseluruhan"
       }
     },
     "pinTop": "Sematkan di atas",

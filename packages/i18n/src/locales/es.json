@@ -4307,17 +4307,23 @@
     "lead": "Cuándo {{name}} pregunta a una persona antes de actuar.",
     "always": {
       "title": "Preguntar siempre",
-      "text": "Pregunta antes de cambiar cualquier cosa, aquí, en su computadora o en una app."
+      "text": "Pregunta antes de cambiar cualquier cosa, aquí, en su computadora o en una app.",
+      "when": "Siempre"
     },
     "risky": {
       "title": "Solo lo arriesgado",
-      "text": "Pregunta antes de borrar, enviar o pagar."
+      "text": "Pregunta antes de borrar, enviar o pagar.",
+      "when": "Solo si es arriesgado"
     },
     "never": {
       "title": "No preguntar nunca",
-      "text": "No pregunta nada, tampoco en merge, deploy, pagos y rutinas."
+      "text": "No pregunta nada, tampoco en merge, deploy, pagos y rutinas.",
+      "when": "Nunca"
     },
     "change": "Cambiar cuándo pregunta",
+    "whenAsks": "Preguntar antes de actuar",
+    "likeWorkspace": "como el workspace",
+    "whenAsksLine": "Preguntar antes de actuar: {{level}}",
     "now": "{{name}} ahora: {{level}}.",
     "nowEveryAgent": "Todos los agentes ahora: {{level}}.",
     "undo": "Deshacer",
@@ -5903,8 +5909,8 @@
       "waiting_many": "{{count}} cosas te esperan",
       "waiting_other": "{{count}} cosas te esperan",
       "calm": "Nada te espera ahora.",
-      "new": "Tu espacio de trabajo está listo. Empieza aquí.",
-      "newPersonal": "Todo listo. Empieza aquí."
+      "ready": "Tu espacio de trabajo está listo.",
+      "readyPersonal": "Todo listo."
     },
     "start": {
       "label": "Al abrir la app",
@@ -5948,7 +5954,7 @@
       "title": "Todo al día",
       "text": "Tus agentes te avisarán aquí cuando te necesiten."
     },
-    "firstRun": "Sigue donde lo dejaste · {{done}} de {{total}}"
+    "firstRun": "Primeros pasos · {{done}} de {{total}}"
   },
   "notifications": {
     "title": "Bandeja de entrada",
@@ -7463,6 +7469,15 @@
     "leftOutBy": "Descartado por {{name}}",
     "leftOutBy_female": "Descartado por {{name}}",
     "leftOut": "Descartado",
+    "reviewLine": {
+      "noReview": "No aplicado: ninguna cuenta de IA de aquí pudo revisarlo. Añade una con una clave de API en Configuración › IA y uso, o haz el cambio por tu cuenta.",
+      "noAnswer": "La revisión no dio respuesta sobre esto.",
+      "leftOut": "La revisión no vio motivo para aplicarlo ahora.",
+      "ruleRefused": "La regla que añadiría fue rechazada por las comprobaciones de contenido.",
+      "noRule": "La lección no se convirtió en una regla que encaje en las instrucciones actuales.",
+      "nobodyMay": "Nadie en el espacio de trabajo puede hacer este cambio.",
+      "notApplied": "No se pudo aplicar tal como se propuso."
+    },
     "undoneBy": "Deshecho por {{name}}",
     "undoneByYou": "Deshecho por ti",
     "undo": "Deshacer",
@@ -12287,6 +12302,18 @@
     "pcText": "ejecutar en la PC de {{name}}",
     "pcText_female": "ejecutar en la PC de {{name}}",
     "pcInsert": "ejecuta esto en tu PC: ",
+    "add": {
+      "button": "Añadir",
+      "tipAttach": "adjuntar",
+      "tipEmoji": "emoji",
+      "tipAgent": "agente",
+      "tipCommand": "comando",
+      "attachText": "Desde tu ordenador, o arrástralo aquí",
+      "emojiText": "O escribe : y el nombre",
+      "mention": "Llamar a un agente",
+      "mentionText": "O escribe @ y el nombre",
+      "commandsText": "O escribe / al principio"
+    },
     "format": {
       "toolbar": "Formato",
       "bold": "Negrita",
@@ -22578,7 +22605,13 @@
       "bars": "Barras",
       "line": "Línea",
       "list": "Lista",
-      "text": "Resumen"
+      "text": "Resumen",
+      "stats": "Lado a lado",
+      "rank": "Clasificación",
+      "days": "Días",
+      "status": "Estado",
+      "funnel": "Embudo",
+      "share": "Partes de un todo"
     },
     "schedules": {
       "half": "Cada 30 minutos",
@@ -22613,9 +22646,9 @@
       "l": "Grande"
     },
     "sizeHints": {
-      "s": "Un cuadrado",
+      "s": "Una columna",
       "m": "Dos columnas",
-      "l": "Dos columnas, dos filas"
+      "l": "Dos columnas, gráficos más grandes"
     },
     "status": {
       "building": "{{name}} está creando el widget y la rutina que lo va a actualizar…",
@@ -22623,6 +22656,15 @@
       "failed": "No se actualizó"
     },
     "foot": "{{name}} · {{when}} · {{schedule}}",
+    "doing": {
+      "building": "creando…",
+      "updating": "actualizando…"
+    },
+    "kindWords": {
+      "went": "{{pct}} siguieron",
+      "fewer": "menos",
+      "more": "más"
+    },
     "failure": {
       "resolve": "Resolver",
       "agent_reported": "{{detail}}",
@@ -22994,7 +23036,13 @@
         "bars": "Algunos valores lado a lado",
         "line": "Cómo cambió con el tiempo",
         "list": "Una lista corta de elementos",
-        "text": "Unas frases que lo resumen"
+        "text": "Unas frases que lo resumen",
+        "stats": "Unos números del mismo tema, lado a lado",
+        "rank": "Una clasificación con barras horizontales",
+        "days": "Un cuadrado por día, a lo largo de semanas",
+        "status": "Cómo está cada servicio, con sus últimas comprobaciones",
+        "funnel": "Pasos que pierden gente en el camino",
+        "share": "Las partes de un todo"
       }
     },
     "pinTop": "Fijar arriba",

@@ -3973,17 +3973,23 @@
     "lead": "{{name}}이(가) 실행 전에 사람에게 묻는 경우.",
     "always": {
       "title": "항상 묻기",
-      "text": "여기서든, 컴퓨터에서든, 앱에서든 무언가를 바꾸기 전에 묻습니다."
+      "text": "여기서든, 컴퓨터에서든, 앱에서든 무언가를 바꾸기 전에 묻습니다.",
+      "when": "항상"
     },
     "risky": {
       "title": "위험한 것만",
-      "text": "삭제, 전송, 결제 전에 묻습니다."
+      "text": "삭제, 전송, 결제 전에 묻습니다.",
+      "when": "위험할 때만"
     },
     "never": {
       "title": "묻지 않기",
-      "text": "머지, 배포, 결제, 루틴을 포함해 아무것도 묻지 않습니다."
+      "text": "머지, 배포, 결제, 루틴을 포함해 아무것도 묻지 않습니다.",
+      "when": "안 함"
     },
     "change": "묻는 시점 바꾸기",
+    "whenAsks": "실행 전에 묻기",
+    "likeWorkspace": "워크스페이스와 같음",
+    "whenAsksLine": "실행 전에 묻기: {{level}}",
     "now": "{{name}} 이제: {{level}}.",
     "nowEveryAgent": "모든 에이전트 이제: {{level}}.",
     "undo": "실행 취소",
@@ -5490,8 +5496,8 @@
     "summary": {
       "waiting_other": "나를 기다리는 항목 {{count}}개",
       "calm": "지금은 나를 기다리는 항목이 없어요.",
-      "new": "워크스페이스가 준비됐어요. 여기서 시작하세요.",
-      "newPersonal": "모두 준비됐어요. 여기서 시작하세요."
+      "ready": "워크스페이스가 준비됐어요.",
+      "readyPersonal": "모두 준비됐어요."
     },
     "start": {
       "label": "앱을 열 때",
@@ -5533,7 +5539,7 @@
       "title": "모두 확인했어요",
       "text": "에이전트가 나를 필요로 하면 여기서 알려 줄 거예요."
     },
-    "firstRun": "하던 곳에서 이어서 · {{total}}개 중 {{done}}개"
+    "firstRun": "첫 단계 · {{total}}개 중 {{done}}개"
   },
   "notifications": {
     "title": "받은편지함",
@@ -6934,6 +6940,15 @@
     "leftOutBy": "{{name}}이(가) 적용하지 않음",
     "leftOutBy_female": "{{name}}이(가) 적용하지 않음",
     "leftOut": "적용 안 됨",
+    "reviewLine": {
+      "noReview": "적용 안 됨: 여기에는 이 변경을 검토할 수 있는 AI 계정이 없어요. 설정 › AI와 사용량에서 API 키로 계정을 추가하거나 직접 변경하세요.",
+      "noAnswer": "검토에서 이에 대한 답이 없었어요.",
+      "leftOut": "검토 결과 지금 적용할 이유가 없었어요.",
+      "ruleRefused": "추가될 규칙이 콘텐츠 검사에서 거부됐어요.",
+      "noRule": "이 교훈으로는 현재 지침에 맞는 규칙을 만들지 못했어요.",
+      "nobodyMay": "워크스페이스에 이 변경을 할 수 있는 사람이 없어요.",
+      "notApplied": "제안된 대로 적용할 수 없었어요."
+    },
     "undoneBy": "{{name}}님이 되돌림",
     "undoneByYou": "내가 되돌림",
     "undo": "되돌리기",
@@ -11394,6 +11409,18 @@
     "pc": "/pc",
     "pcText": "{{name}}의 PC에서 실행",
     "pcInsert": "PC에서 실행: ",
+    "add": {
+      "button": "추가",
+      "tipAttach": "첨부",
+      "tipEmoji": "이모지",
+      "tipAgent": "에이전트",
+      "tipCommand": "명령",
+      "attachText": "컴퓨터에서 고르거나 여기로 끌어오기",
+      "emojiText": "또는 : 와 이름 입력",
+      "mention": "에이전트 부르기",
+      "mentionText": "또는 @ 와 이름 입력",
+      "commandsText": "또는 맨 앞에 / 입력"
+    },
     "format": {
       "toolbar": "서식",
       "bold": "굵게",
@@ -21212,7 +21239,13 @@
       "bars": "막대",
       "line": "선",
       "list": "목록",
-      "text": "요약"
+      "text": "요약",
+      "stats": "나란히",
+      "rank": "순위",
+      "days": "일별",
+      "status": "상태",
+      "funnel": "퍼널",
+      "share": "구성 비율"
     },
     "schedules": {
       "half": "30분마다",
@@ -21247,9 +21280,9 @@
       "l": "크게"
     },
     "sizeHints": {
-      "s": "한 칸",
+      "s": "한 열",
       "m": "두 열",
-      "l": "두 열, 두 행"
+      "l": "두 열, 더 큰 차트"
     },
     "status": {
       "building": "{{name}}이(가) 위젯과 이를 업데이트할 루틴을 만들고 있어요…",
@@ -21257,6 +21290,15 @@
       "failed": "업데이트되지 않음"
     },
     "foot": "{{name}} · {{when}} · {{schedule}}",
+    "doing": {
+      "building": "만드는 중…",
+      "updating": "업데이트 중…"
+    },
+    "kindWords": {
+      "went": "{{pct}} 다음 단계로",
+      "fewer": "적음",
+      "more": "많음"
+    },
     "failure": {
       "resolve": "해결",
       "agent_reported": "{{detail}}",
@@ -21618,7 +21660,13 @@
         "bars": "몇 가지 값을 나란히",
         "line": "시간에 따라 어떻게 바뀌었는지",
         "list": "짧은 항목 목록",
-        "text": "요약하는 몇 문장"
+        "text": "요약하는 몇 문장",
+        "stats": "같은 주제의 숫자 몇 개를 나란히",
+        "rank": "가로 막대로 보는 순위",
+        "days": "하루 한 칸, 몇 주 동안",
+        "status": "서비스별 상태와 최근 점검",
+        "funnel": "중간에 사람이 빠져나가는 단계",
+        "share": "전체를 이루는 부분"
       }
     },
     "pinTop": "맨 위에 고정",

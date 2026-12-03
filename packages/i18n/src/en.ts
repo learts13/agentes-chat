@@ -4609,17 +4609,33 @@ export const en = {
     always: {
       title: "Always ask",
       text: "Asks before changing anything, here, on its computer or in an app.",
+      /** The choice as the value of "Ask before acting" (`whenAsks`), read with it as one sentence. */
+      when: "Always",
     },
     risky: {
       title: "Only what is risky",
       text: "Asks before deleting, sending or paying.",
+      when: "Only when risky",
     },
     never: {
       title: "Never ask",
       text: "Never asks, merge, deploy, payments and routines included.",
+      when: "Never",
     },
     /** The quiet link on a waiting approval that opens its agent's three choices in place. */
     change: "Change when it asks",
+    /**
+     * On a request's screen (phone): the row that sets when its agent asks, with the choices' own verb, its value the
+     * choice in a word or two (`always.when`…): "Ask before acting: Only when risky". A tap opens the three choices.
+     */
+    whenAsks: "Ask before acting",
+    /** After that value while the agent follows the workspace's choice: "Only when risky · like the workspace". */
+    likeWorkspace: "like the workspace",
+    /**
+     * The same row as one line of words, under the right hand's digest of routine requests (phone). {{level}}: the
+     * value, with "like the workspace" after it while the agent follows it.
+     */
+    whenAsksLine: "Ask before acting: {{level}}",
     /** The toast after a choice from that link. {{level}}: the choice's title. */
     now: "{{name}} now: {{level}}.",
     nowEveryAgent: "Every agent now: {{level}}.",
@@ -6316,8 +6332,8 @@ export const en = {
       waiting_one: "{{count}} thing waiting on you",
       waiting_other: "{{count}} things waiting on you",
       calm: "Nothing waiting on you right now.",
-      new: "Your workspace is ready. Start here.",
-      newPersonal: "Everything's ready. Start here.",
+      ready: "Your workspace is ready.",
+      readyPersonal: "Everything's ready.",
     },
     start: {
       label: "When the app opens",
@@ -6347,7 +6363,7 @@ export const en = {
     action: { review: "Review", answer: "Answer", open: "Open" },
     calm: { title: "All caught up", text: "Your agents will tell you here when they need you." },
     /** One line back to the right hand's first-run checklist while a row is left (ADR 0155 §6). */
-    firstRun: "Pick up where you left off · {{done}} of {{total}}",
+    firstRun: "First steps · {{done}} of {{total}}",
   },
   notifications: {
     title: "Inbox",
@@ -7926,6 +7942,21 @@ export const en = {
     appliedAuto: "Applied automatically",
     leftOutBy: "Left out by {{name}}",
     leftOut: "Left out",
+    /**
+     * Why it was applied or left out, when the server writes it itself (ADR 0219), stored in the language of whoever
+     * the change is for: no AI account could review it, the review gave no answer or no reason, the lesson's rule was
+     * refused or didn't fit, nobody may make the change, or it couldn't be made as proposed.
+     */
+    reviewLine: {
+      noReview:
+        "Not applied: no AI account here could review it. Add one with an API key in Settings\u00a0›\u00a0AI and usage, or make the change yourself.",
+      noAnswer: "The review gave no answer about it.",
+      leftOut: "The review saw no reason to apply it now.",
+      ruleRefused: "The rule it would add was refused by the content checks.",
+      noRule: "The lesson didn't make a rule that fits the current instructions.",
+      nobodyMay: "Nobody in the workspace may make this change.",
+      notApplied: "It couldn't be applied as proposed.",
+    },
     undoneBy: "Undone by {{name}}",
     undoneByYou: "Undone by you",
     undo: "Undo",
@@ -12593,6 +12624,20 @@ export const en = {
     pc: "/pc",
     pcText: "run on {{name}}'s PC",
     pcInsert: "run this on your PC: ",
+    /** The round "+" at the start of the message box and its menu (each item's name comes from elsewhere). */
+    add: {
+      button: "Add",
+      /** Its tip, a list of these words ("Attach, emoji, agent, or command"). */
+      tipAttach: "attach",
+      tipEmoji: "emoji",
+      tipAgent: "agent",
+      tipCommand: "command",
+      attachText: "From your computer, or drag it here",
+      emojiText: "Or type : and the name",
+      mention: "Call an agent",
+      mentionText: "Or type @ and the name",
+      commandsText: "Or type / at the start",
+    },
     format: {
       toolbar: "Formatting",
       bold: "Bold",
@@ -23137,6 +23182,12 @@ export const en = {
       line: "Line",
       list: "List",
       text: "Summary",
+      stats: "Side by side",
+      rank: "Ranking",
+      days: "Days",
+      status: "Health",
+      funnel: "Funnel",
+      share: "Parts of a whole",
     },
     schedules: {
       half: "Every 30 min",
@@ -23162,13 +23213,17 @@ export const en = {
     },
     sizes: { label: "Size", s: "S", m: "M", l: "L" },
     sizeNames: { s: "Small", m: "Medium", l: "Large" },
-    sizeHints: { s: "One square", m: "Two columns", l: "Two columns, two rows" },
+    sizeHints: { s: "One column", m: "Two columns", l: "Two columns, bigger charts" },
     status: {
       building: "{{name}} is building the widget and the routine that will update it…",
       updating: "{{name}} updating…",
       failed: "Didn't update",
     },
     foot: "{{name}} · {{when}} · {{schedule}}",
+    /** In a card's foot while its agent works and no step is known, after its name ("Ada building…"). */
+    doing: { building: "building…", updating: "updating…" },
+    /** Words some kinds draw with: a funnel step's share that went on from the one before, the ends of the days' key. */
+    kindWords: { went: "{{pct}} went on", fewer: "fewer", more: "more" },
     failure: {
       resolve: "Resolve",
       agent_reported: "{{detail}}",
@@ -23555,6 +23610,12 @@ export const en = {
         line: "How it changed over time",
         list: "A short list of items",
         text: "A few sentences that sum it up",
+        stats: "A few numbers of one subject, side by side",
+        rank: "A ranking with bars lying down",
+        days: "A square per day, over weeks",
+        status: "How each service stands, with its last checks",
+        funnel: "Steps that lose people on the way",
+        share: "The parts of a whole",
       },
     },
     pinTop: "Pin to the top",

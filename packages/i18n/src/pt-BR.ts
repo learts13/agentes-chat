@@ -4497,17 +4497,33 @@ export const ptBR = {
     always: {
       title: "Sempre perguntar",
       text: "Pergunta antes de mudar qualquer coisa, aqui, no computador ou em um app.",
+      /** The choice as the value of "Ask before acting" (`whenAsks`), read with it as one sentence. */
+      when: "Sempre",
     },
     risky: {
       title: "Só o arriscado",
       text: "Pergunta antes de apagar, enviar ou pagar.",
+      when: "Só no arriscado",
     },
     never: {
       title: "Nunca perguntar",
       text: "Não pergunta nada, nem em merge, deploy, pagamentos e rotinas.",
+      when: "Nunca",
     },
     /** The quiet link on a waiting approval that opens its agent's three choices in place. */
     change: "Mudar quando perguntar",
+    /**
+     * On a request's screen (phone): the row that sets when its agent asks, with the choices' own verb, its value the
+     * choice in a word or two (`always.when`…): "Ask before acting: Only when risky". A tap opens the three choices.
+     */
+    whenAsks: "Perguntar antes de agir",
+    /** After that value while the agent follows the workspace's choice: "Only when risky · like the workspace". */
+    likeWorkspace: "como o workspace",
+    /**
+     * The same row as one line of words, under the right hand's digest of routine requests (phone). {{level}}: the
+     * value, with "like the workspace" after it while the agent follows it.
+     */
+    whenAsksLine: "Perguntar antes de agir: {{level}}",
     /** The toast after a choice from that link. {{level}}: the choice's title. */
     now: "{{name}} agora: {{level}}.",
     nowEveryAgent: "Todos os agentes agora: {{level}}.",
@@ -6167,8 +6183,8 @@ export const ptBR = {
       waiting_one: "{{count}} coisa esperando você",
       waiting_other: "{{count}} coisas esperando você",
       calm: "Nada esperando você agora.",
-      new: "Seu workspace está pronto. Comece por aqui.",
-      newPersonal: "Tudo pronto. Comece por aqui.",
+      ready: "Seu workspace está pronto.",
+      readyPersonal: "Tudo pronto.",
     },
     start: {
       label: "Ao abrir o app",
@@ -6200,7 +6216,7 @@ export const ptBR = {
     action: { review: "Revisar", answer: "Responder", open: "Abrir" },
     calm: { title: "Tudo em dia", text: "Seus agentes avisam aqui quando precisarem de você." },
     /** One line back to the right hand's first-run checklist while a row is left (ADR 0155 §6). */
-    firstRun: "Continue de onde parou · {{done}} de {{total}}",
+    firstRun: "Primeiros passos · {{done}} de {{total}}",
   },
   notifications: {
     title: "Caixa de entrada",
@@ -7819,6 +7835,16 @@ export const ptBR = {
     leftOutBy: "Não aplicado pelo {{name}}",
     leftOutBy_female: "Não aplicado pela {{name}}",
     leftOut: "Não aplicado",
+    reviewLine: {
+      noReview:
+        "Não aplicado: nenhuma conta de IA daqui pôde revisar. Adicione uma com chave de API em Configurações\u00a0›\u00a0IA e uso, ou faça a mudança por conta própria.",
+      noAnswer: "A revisão não respondeu sobre isso.",
+      leftOut: "A revisão não viu motivo para aplicar agora.",
+      ruleRefused: "A regra que isso adicionaria foi recusada pelas verificações de conteúdo.",
+      noRule: "A lição não virou uma regra que caiba nas instruções atuais.",
+      nobodyMay: "Ninguém no workspace pode fazer essa mudança.",
+      notApplied: "Não deu para aplicar como foi proposto.",
+    },
     undoneBy: "Desfeito por {{name}}",
     undoneByYou: "Desfeito por você",
     undo: "Desfazer",
@@ -12592,6 +12618,20 @@ export const ptBR = {
     pcText: "rodar no PC do {{name}}",
     pcText_female: "rodar no PC da {{name}}",
     pcInsert: "rode no seu PC: ",
+    /** The round "+" at the start of the message box and its menu (each item's name comes from elsewhere). */
+    add: {
+      button: "Adicionar",
+      /** Its tip, a list of these words ("Anexar, emoji, agente ou comando"). */
+      tipAttach: "anexar",
+      tipEmoji: "emoji",
+      tipAgent: "agente",
+      tipCommand: "comando",
+      attachText: "Do computador, ou arraste para cá",
+      emojiText: "Ou digite : e o nome",
+      mention: "Chamar um agente",
+      mentionText: "Ou digite @ e o nome",
+      commandsText: "Ou digite / no começo",
+    },
     format: {
       toolbar: "Formatação",
       bold: "Negrito",
@@ -22970,6 +23010,12 @@ export const ptBR = {
       line: "Linha",
       list: "Lista",
       text: "Resumo",
+      stats: "Números lado a lado",
+      rank: "Ranking",
+      days: "Dias",
+      status: "Saúde",
+      funnel: "Funil",
+      share: "Partes do todo",
     },
     schedules: {
       half: "A cada 30 min",
@@ -22994,13 +23040,17 @@ export const ptBR = {
     },
     sizes: { label: "Tamanho", s: "P", m: "M", l: "G" },
     sizeNames: { s: "Pequeno", m: "Médio", l: "Grande" },
-    sizeHints: { s: "Um quadrado", m: "Duas colunas", l: "Duas colunas, duas linhas" },
+    sizeHints: { s: "Uma coluna", m: "Duas colunas", l: "Duas colunas, gráficos maiores" },
     status: {
       building: "{{name}} está montando o widget e a rotina que vai atualizar…",
       updating: "{{name}} atualizando…",
       failed: "Não atualizou",
     },
     foot: "{{name}} · {{when}} · {{schedule}}",
+    /** In a card's foot while its agent works and no step is known, after its name ("Ada montando…"). */
+    doing: { building: "montando…", updating: "atualizando…" },
+    /** Words some kinds draw with: a funnel step's share that went on from the one before, the ends of the days' key. */
+    kindWords: { went: "{{pct}} seguiram", fewer: "menos", more: "mais" },
     failure: {
       resolve: "Resolver",
       agent_reported: "{{detail}}",
@@ -23360,6 +23410,12 @@ export const ptBR = {
         line: "Como mudou ao longo do tempo",
         list: "Uma lista curta de itens",
         text: "Algumas frases que resumem",
+        stats: "Alguns números do mesmo assunto, lado a lado",
+        rank: "Um ranking com barras deitadas",
+        days: "Um quadradinho por dia, ao longo de semanas",
+        status: "Como cada serviço está, com as últimas checagens",
+        funnel: "Etapas que perdem gente pelo caminho",
+        share: "As partes de um todo",
       },
     },
     pinTop: "Fixar no topo",

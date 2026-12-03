@@ -4473,17 +4473,23 @@
     "lead": "Kiedy {{name}} pyta człowieka przed działaniem.",
     "always": {
       "title": "Zawsze pytaj",
-      "text": "Pyta przed każdą zmianą, tutaj, na swoim komputerze i w aplikacji."
+      "text": "Pyta przed każdą zmianą, tutaj, na swoim komputerze i w aplikacji.",
+      "when": "Zawsze"
     },
     "risky": {
       "title": "Tylko to, co ryzykowne",
-      "text": "Pyta przed usunięciem, wysłaniem lub płatnością."
+      "text": "Pyta przed usunięciem, wysłaniem lub płatnością.",
+      "when": "Tylko przy ryzyku"
     },
     "never": {
       "title": "Nigdy nie pytaj",
-      "text": "Nigdy nie pyta, także przy merge, deploy, płatnościach i rutynach."
+      "text": "Nigdy nie pyta, także przy merge, deploy, płatnościach i rutynach.",
+      "when": "Nigdy"
     },
     "change": "Zmień, kiedy pyta",
+    "whenAsks": "Pytaj przed działaniem",
+    "likeWorkspace": "jak workspace",
+    "whenAsksLine": "Pytaj przed działaniem: {{level}}",
     "now": "{{name}} teraz: {{level}}.",
     "nowEveryAgent": "Wszyscy agenci teraz: {{level}}.",
     "undo": "Cofnij",
@@ -6133,8 +6139,8 @@
       "waiting_many": "{{count}} spraw czeka na ciebie",
       "waiting_other": "{{count}} sprawy czeka na ciebie",
       "calm": "Nic teraz na ciebie nie czeka.",
-      "new": "Twoja przestrzeń robocza jest gotowa. Zacznij tutaj.",
-      "newPersonal": "Wszystko gotowe. Zacznij tutaj."
+      "ready": "Twoja przestrzeń robocza jest gotowa.",
+      "readyPersonal": "Wszystko gotowe."
     },
     "start": {
       "label": "Po otwarciu aplikacji",
@@ -6176,7 +6182,7 @@
       "title": "Wszystko na bieżąco",
       "text": "Twoi agenci dadzą ci tu znać, gdy będą cię potrzebować."
     },
-    "firstRun": "Wróć tam, gdzie skończyłeś · {{done}} z {{total}}"
+    "firstRun": "Pierwsze kroki · {{done}} z {{total}}"
   },
   "notifications": {
     "title": "Skrzynka odbiorcza",
@@ -7788,6 +7794,15 @@
     "leftOutBy": "Pominął {{name}}",
     "leftOutBy_female": "Pominęła {{name}}",
     "leftOut": "Pominięte",
+    "reviewLine": {
+      "noReview": "Nie zastosowano: żadne konto AI tutaj nie mogło tego ocenić. Dodaj je z kluczem API w Ustawienia › AI i zużycie albo wprowadź zmianę samodzielnie.",
+      "noAnswer": "Ocena nie dała w tej sprawie odpowiedzi.",
+      "leftOut": "Ocena nie znalazła powodu, by zastosować to teraz.",
+      "ruleRefused": "Reguła, którą by to dodało, została odrzucona przez kontrole treści.",
+      "noRule": "Z tej lekcji nie powstała reguła pasująca do obecnych instrukcji.",
+      "nobodyMay": "Nikt w przestrzeni roboczej nie może wprowadzić tej zmiany.",
+      "notApplied": "Nie udało się tego zastosować w zaproponowanej formie."
+    },
     "undoneBy": "Cofnięte przez: {{name}}",
     "undoneByYou": "Cofnięte przez ciebie",
     "undo": "Cofnij",
@@ -12798,6 +12813,18 @@
     "pc": "/pc",
     "pcText": "uruchom na PC agenta {{name}}",
     "pcInsert": "uruchom to na swoim PC: ",
+    "add": {
+      "button": "Dodaj",
+      "tipAttach": "załącz",
+      "tipEmoji": "emoji",
+      "tipAgent": "agent",
+      "tipCommand": "polecenie",
+      "attachText": "Z komputera albo przeciągnij tutaj",
+      "emojiText": "Albo wpisz : i nazwę",
+      "mention": "Zawołaj agenta",
+      "mentionText": "Albo wpisz @ i nazwę",
+      "commandsText": "Albo wpisz / na początku"
+    },
     "format": {
       "toolbar": "Formatowanie",
       "bold": "Pogrubienie",
@@ -23374,7 +23401,13 @@
       "bars": "Słupki",
       "line": "Linia",
       "list": "Lista",
-      "text": "Podsumowanie"
+      "text": "Podsumowanie",
+      "stats": "Obok siebie",
+      "rank": "Klasyfikacja",
+      "days": "Dni",
+      "status": "Stan",
+      "funnel": "Lejek",
+      "share": "Części całości"
     },
     "schedules": {
       "half": "Co 30 minut",
@@ -23409,9 +23442,9 @@
       "l": "Duży"
     },
     "sizeHints": {
-      "s": "Jeden kwadrat",
+      "s": "Jedna kolumna",
       "m": "Dwie kolumny",
-      "l": "Dwie kolumny, dwa wiersze"
+      "l": "Dwie kolumny, większe wykresy"
     },
     "status": {
       "building": "{{name}} tworzy widżet i rutynę, która będzie go aktualizować…",
@@ -23419,6 +23452,15 @@
       "failed": "Nie zaktualizowano"
     },
     "foot": "{{name}} · {{when}} · {{schedule}}",
+    "doing": {
+      "building": "tworzy…",
+      "updating": "aktualizuje…"
+    },
+    "kindWords": {
+      "went": "{{pct}} poszło dalej",
+      "fewer": "mniej",
+      "more": "więcej"
+    },
     "failure": {
       "resolve": "Rozwiąż",
       "agent_reported": "{{detail}}",
@@ -23795,7 +23837,13 @@
         "bars": "Kilka wartości obok siebie",
         "line": "Jak to zmieniało się w czasie",
         "list": "Krótka lista pozycji",
-        "text": "Kilka zdań podsumowania"
+        "text": "Kilka zdań podsumowania",
+        "stats": "Kilka liczb z jednego tematu, obok siebie",
+        "rank": "Klasyfikacja z poziomymi słupkami",
+        "days": "Jeden kwadrat na dzień, przez tygodnie",
+        "status": "Stan każdej usługi z ostatnimi sprawdzeniami",
+        "funnel": "Kroki, na których ludzie odpadają",
+        "share": "Części całości"
       }
     },
     "pinTop": "Przypnij na górze",

@@ -4316,17 +4316,23 @@
     "lead": "Quand {{name}} demande à une personne avant d’agir.",
     "always": {
       "title": "Toujours demander",
-      "text": "Demande avant de modifier quoi que ce soit, ici, sur son ordinateur ou dans une app."
+      "text": "Demande avant de modifier quoi que ce soit, ici, sur son ordinateur ou dans une app.",
+      "when": "Toujours"
     },
     "risky": {
       "title": "Seulement ce qui est risqué",
-      "text": "Demande avant de supprimer, envoyer ou payer."
+      "text": "Demande avant de supprimer, envoyer ou payer.",
+      "when": "Seulement si c’est risqué"
     },
     "never": {
       "title": "Ne jamais demander",
-      "text": "Ne demande rien, même pour un merge, un deploy, un paiement ou dans une routine."
+      "text": "Ne demande rien, même pour un merge, un deploy, un paiement ou dans une routine.",
+      "when": "Jamais"
     },
     "change": "Changer quand il demande",
+    "whenAsks": "Demander avant d’agir",
+    "likeWorkspace": "comme le workspace",
+    "whenAsksLine": "Demander avant d’agir : {{level}}",
     "now": "{{name}} désormais : {{level}}.",
     "nowEveryAgent": "Tous les agents désormais : {{level}}.",
     "undo": "Annuler",
@@ -5913,8 +5919,8 @@
       "waiting_many": "{{count}} éléments vous attendent",
       "waiting_other": "{{count}} éléments vous attendent",
       "calm": "Rien ne vous attend pour le moment.",
-      "new": "Votre espace de travail est prêt. Commencez ici.",
-      "newPersonal": "Tout est prêt. Commencez ici."
+      "ready": "Votre espace de travail est prêt.",
+      "readyPersonal": "Tout est prêt."
     },
     "start": {
       "label": "À l'ouverture de l'app",
@@ -5958,7 +5964,7 @@
       "title": "Vous êtes à jour",
       "text": "Vos agents vous préviendront ici quand ils auront besoin de vous."
     },
-    "firstRun": "Reprenez là où vous en étiez · {{done}} sur {{total}}"
+    "firstRun": "Premiers pas · {{done}} sur {{total}}"
   },
   "notifications": {
     "title": "Boîte de réception",
@@ -7517,6 +7523,15 @@
     "leftOutBy": "Écarté par {{name}}",
     "leftOutBy_female": "Écarté par {{name}}",
     "leftOut": "Écarté",
+    "reviewLine": {
+      "noReview": "Non appliqué : aucun compte d'IA ici n'a pu l'examiner. Ajoutez-en un avec une clé d'API dans Paramètres › IA et utilisation, ou faites le changement vous-même.",
+      "noAnswer": "L'examen n'a donné aucune réponse à ce sujet.",
+      "leftOut": "L'examen n'a vu aucune raison de l'appliquer maintenant.",
+      "ruleRefused": "La règle qu'il ajouterait a été refusée par les vérifications de contenu.",
+      "noRule": "La leçon n'a pas donné de règle qui s'accorde avec les instructions actuelles.",
+      "nobodyMay": "Personne dans l'espace de travail ne peut faire ce changement.",
+      "notApplied": "Impossible de l'appliquer tel qu'il a été proposé."
+    },
     "undoneBy": "Annulé par {{name}}",
     "undoneByYou": "Annulé par vous",
     "undo": "Annuler",
@@ -12364,6 +12379,18 @@
     "pcText": "exécuter sur le PC de {{name}}",
     "pcText_female": "exécuter sur le PC de {{name}}",
     "pcInsert": "exécutez ceci sur votre PC : ",
+    "add": {
+      "button": "Ajouter",
+      "tipAttach": "joindre",
+      "tipEmoji": "emoji",
+      "tipAgent": "agent",
+      "tipCommand": "commande",
+      "attachText": "Depuis votre ordinateur, ou glissez-le ici",
+      "emojiText": "Ou tapez : et le nom",
+      "mention": "Appeler un agent",
+      "mentionText": "Ou tapez @ et le nom",
+      "commandsText": "Ou tapez / au début"
+    },
     "format": {
       "toolbar": "Mise en forme",
       "bold": "Gras",
@@ -22731,7 +22758,13 @@
       "bars": "Barres",
       "line": "Courbe",
       "list": "Liste",
-      "text": "Résumé"
+      "text": "Résumé",
+      "stats": "Côte à côte",
+      "rank": "Classement",
+      "days": "Jours",
+      "status": "État",
+      "funnel": "Entonnoir",
+      "share": "Parts d'un tout"
     },
     "schedules": {
       "half": "Toutes les 30 minutes",
@@ -22766,9 +22799,9 @@
       "l": "Grand"
     },
     "sizeHints": {
-      "s": "Un carré",
+      "s": "Une colonne",
       "m": "Deux colonnes",
-      "l": "Deux colonnes, deux lignes"
+      "l": "Deux colonnes, graphiques plus grands"
     },
     "status": {
       "building": "{{name}} crée le widget et la routine qui le mettra à jour…",
@@ -22776,6 +22809,15 @@
       "failed": "Pas mis à jour"
     },
     "foot": "{{name}} · {{when}} · {{schedule}}",
+    "doing": {
+      "building": "en création…",
+      "updating": "met à jour…"
+    },
+    "kindWords": {
+      "went": "{{pct}} ont continué",
+      "fewer": "moins",
+      "more": "plus"
+    },
     "failure": {
       "resolve": "Résoudre",
       "agent_reported": "{{detail}}",
@@ -23147,7 +23189,13 @@
         "bars": "Quelques valeurs côte à côte",
         "line": "Son évolution dans le temps",
         "list": "Une courte liste d'éléments",
-        "text": "Quelques phrases qui résument"
+        "text": "Quelques phrases qui résument",
+        "stats": "Quelques nombres d'un même sujet, côte à côte",
+        "rank": "Un classement avec des barres couchées",
+        "days": "Un carré par jour, sur des semaines",
+        "status": "L'état de chaque service, avec ses derniers contrôles",
+        "funnel": "Des étapes qui perdent du monde en route",
+        "share": "Les parts d'un tout"
       }
     },
     "pinTop": "Épingler en haut",
