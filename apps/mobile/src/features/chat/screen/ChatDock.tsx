@@ -1,4 +1,4 @@
-import { canTalk } from "@agenteschat/client/lib/audience";
+import { canTalk, writesDm } from "@agenteschat/client/lib/audience";
 import { LinearGradient } from "expo-linear-gradient";
 import type { ComponentProps, ComponentRef, RefObject } from "react";
 import { useTranslation } from "react-i18next";
@@ -16,7 +16,7 @@ import type { useComposerRequest } from "../composer-request";
 import { insertRef, refQuery } from "../mentions";
 import { NoAiBanner } from "../NoAiBanner";
 import type { noAiBanner } from "../no-ai-banner";
-import { AgentLocked, UnavailableLines } from "../ReachLines";
+import { AgentLocked, AgentNoDm, UnavailableLines } from "../ReachLines";
 import { TeamStalledLine } from "../TeamStalledLine";
 import { withOpacity } from "../turn";
 import type { ListPlacement } from "./ChatList";
@@ -96,6 +96,7 @@ export function ChatDock({
   channelId,
   prefill,
   captionBack,
+  quoteInsert,
   replyAt,
   composerBanner,
   composerAttachments,
@@ -149,6 +150,7 @@ export function ChatDock({
     | "plusFromField"
     | "composerMedia"
     | "captionBack"
+    | "quoteInsert"
     | "replyAt"
     | "composerBanner"
     | "composerAttachments"
@@ -291,6 +293,9 @@ export function ChatDock({
           </Text>
         ) : member && dmAgent && !canTalk(dmAgent) ? (
           <AgentLocked agent={dmAgent} />
+        ) : member && dmAgent && !writesDm(org, dmAgent) ? (
+          // My roles don't write to agents in DMs (ADR 0085 addendum of 2026-12-02): the history stays readable.
+          <AgentNoDm agent={dmAgent} />
         ) : member && channel?.can?.post === false ? (
           // The channel's exceptions keep me from sending here (ADR 0134): reading stays open.
           <Text variant="footnote" tone="muted" style={styles.readOnly}>
@@ -311,6 +316,7 @@ export function ChatDock({
               mentionAt={refQuery}
               insertMention={insertRef}
               prefill={prefill ?? captionBack}
+              insert={quoteInsert}
               focusAt={replyAt}
               banner={composerBanner}
               attachments={composerAttachments}
