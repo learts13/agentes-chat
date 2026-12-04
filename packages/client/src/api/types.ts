@@ -297,6 +297,8 @@ export interface AuthConfig {
   turnstileSiteKey?: string | null;
   /** Where the app reports its own errors (a Sentry-compatible server, ADR 0104); null or absent: nowhere. */
   errorReports?: ErrorReportsConfig | null;
+  /** The same for the site inside the desktop app; absent (a server from before it): `errorReports`. */
+  desktopErrorReports?: ErrorReportsConfig | null;
   /** The same for the phone app; null or absent (a server from before it): nowhere. */
   mobileErrorReports?: ErrorReportsConfig | null;
   /** An outside chat surface is bridged (ADR 0187); whether I may link it is `surfaces.list().allowed`. */
@@ -1326,6 +1328,11 @@ export interface AgentBrainLine {
   speed?: "fast";
   /** An API brain on Automático: the maker its models come from, whose logo shows beside it. */
   maker?: string;
+  /**
+   * Its plan answers only its owner, and I'm not them: whose plan it is (null: nobody's), and whether I may open it to
+   * everyone (the plan's owner or an admin; then `accountId`, for its permissions).
+   */
+  planOwnerOnly?: { ownerUserId: string | null; canOpen: boolean; accountId?: string };
 }
 
 /** `appearance` as stored: the UI only draws known values. */
@@ -1926,6 +1933,23 @@ export type ConsultationStatus = "answered" | "expired" | "failed";
  */
 export type ConsultationKind = "question" | "note";
 
+/**
+ * How a question or a hand-off closed (packages/engine/src/consultations.ts `ConsultationCloseReason`): `delivered`, a
+ * note that needed no answer; `run_failed` and `stopped` come with the run's own `failure`; `never_started` and
+ * `waited_*` (its computer, its plan or budget, its AI, its own long work): no run of it ever got going.
+ */
+export type ConsultationCloseReason =
+  | "delivered"
+  | "no_reply"
+  | "run_failed"
+  | "stopped"
+  | "chain_stopped"
+  | "never_started"
+  | "waited_computer"
+  | "waited_plan"
+  | "waited_ai"
+  | "waited_work";
+
 /** `message.meta.consulted` on the asking agent's reply: one entry per agent it asked. */
 export interface MessageConsultation {
   agentId: string;
@@ -2049,7 +2073,21 @@ export interface AiStatus {
      * never falls back on the model brain, and the right hand's thinks with the workspace's own AI, nobody's.
      */
     background?: "ready" | "no_ai" | "waiting";
+    /**
+     * Its own account is signed out: which, on which computer and whose (who signs it in again). `via`: the account
+     * its runs go on with meanwhile, by which it is `ready`; none when it is pinned to its account or no other can.
+     */
+    signedOut?: AgentSignedOut;
   }[];
+}
+
+/** `AiStatus.agents[].signedOut`. */
+export interface AgentSignedOut {
+  accountId: string;
+  label: string;
+  machineId: string;
+  ownerUserId: string | null;
+  via?: string;
 }
 
 export type RunStatus = "queued" | "running" | "waiting_approval" | "done" | "failed";
@@ -2101,6 +2139,10 @@ export interface RunConsultation {
   question: string;
   /** The answer once answered; why it couldn't once failed. */
   answer: string | null;
+  /** How it closed; null while open. Older servers send none. */
+  closeReason?: ConsultationCloseReason | null;
+  /** `run_failed` or `stopped`: the run's error, as a failed run's (`runErrorText`). */
+  failure?: { errorCode: string; errorParams?: Record<string, string> } | null;
   /** Open: what the consulted agent posted in the agents' DM so far (ADR 0097). Older servers send none. */
   progress?: { posts: number; latest: string; at: string } | null;
   createdAt: string;
@@ -2827,6 +2869,25 @@ export interface GitHubAppSetup {
    * they're ticked. Absent when it has them all, or GitHub didn't answer.
    */
   events?: { missing: string[]; url: string };
+  /** The GitHub account that owns the app (`type` `User` or `Organization`); absent when GitHub didn't answer. */
+  owner?: { login: string; type: string } | null;
+  /** The app's settings on GitHub (its logo is uploaded there; `/advanced` moves it to an organization). */
+  settingsUrl?: string;
+  /**
+   * This server's callback URL, missing from the app's on GitHub (the server's address changed since it was made): its
+   * owner adds it there. `reachable`: an older one still leads here, so linking works meanwhile. Absent: nothing missing.
+   */
+  callback?: { url: string; reachable: boolean };
+}
+
+/** A provider the account signs in with, or may link (`GET /me/sign-ins`). */
+export interface SignInMethod {
+  id: SignInProvider;
+  linked: boolean;
+  /** The linked GitHub account's login; null otherwise, or when GitHub didn't say. */
+  login: string | null;
+  /** `social`: the provider's own sign-in (the same email only). `app`: GitHub through this server's GitHub App. */
+  link: "social" | "app" | null;
 }
 
 /** `GET …/github-app`: whether the app can be installed here, the organization's installations, the server's app. */
@@ -2839,6 +2900,8 @@ export interface GitHubAppInfo {
   ownerCreates?: boolean;
   /** GitHub's webhook doesn't reach the server: agents read GitHub every minute instead (older servers: absent). */
   polled?: boolean;
+  /** This person's GitHub account: only a linked one's comments on GitHub wake agents (older servers: absent). */
+  me?: { linked: boolean; login: string | null };
 }
 
 /** A repository the organization's GitHub reaches. */
@@ -3524,8 +3587,11 @@ export interface RunAccountSwitch {
   from: RunAccount;
   /** The last one it moved to. */
   to: RunAccount;
-  /** Its plan's limit, the pause line (99%) of long work, the paid extra usage `from` would go into, or `from` busy with all the runs it takes at once. */
-  cause: "limit" | "line" | "extra" | "busy";
+  /**
+   * Its plan's limit, the pause line (99%) of long work, the paid extra usage `from` would go into, `from` busy with all
+   * the runs it takes at once, or `from` signed out.
+   */
+  cause: "limit" | "line" | "extra" | "busy" | "signed_out";
 }
 
 export interface RunStep {
@@ -4892,9 +4958,32 @@ export interface IssueColumn {
 export type RoutineEvent =
   | "sentry.issue_created"
   | "github.pr_opened"
+  | "github.pr_updated"
+  | "github.pr_comment"
+  | "github.pr_closed"
   | "issue.created"
   | "deploy.succeeded"
   | "telegram.message";
+
+/** Which pull requests and comments fire a GitHub pull request routine (the engine's `GitHubRoutineFilter`). */
+export interface GitHubRoutineFilter {
+  /** `owner/name` or `owner/*`; empty: every repository the agent may use. */
+  repos: string[];
+  /** Pull requests our agents opened (with `prAuthors`: either). */
+  byOurAgents: boolean;
+  /** GitHub usernames whose pull requests count; empty: anyone's. */
+  prAuthors: string[];
+  /** Members (user ids) whose comments count, by their GitHub sign-in; empty: people with write access to the repository. */
+  commentAuthors: string[];
+  /** At least one changed file matches one of these; empty: any file. */
+  paths: string[];
+  /** Changed files that don't count. */
+  ignorePaths: string[];
+  /** A fork's pull requests are left out. */
+  sameRepoOnly: boolean;
+  /** Runs per pull request a day, at most. */
+  maxRunsPerPr: number;
+}
 
 /**
  * The rule as the API sends it: monthly/yearly positions are in `byWeekday`
@@ -4930,7 +5019,8 @@ export type RoutineTrigger =
       timezone: string;
       description: string;
     }
-  | { type: "event"; event: RoutineEvent }
+  /** `github`: a pull request event's filters, the defaults filled in. */
+  | { type: "event"; event: RoutineEvent; github?: GitHubRoutineFilter }
   /** A one-off (reminders, "amanhã às 9h"): fires once at `at`, then the routine is inactive. */
   | { type: "once"; at: string; timezone: string; description: string }
   | RoutineEmailTrigger
@@ -5224,7 +5314,7 @@ export interface RoutineInput {
   trigger:
     | { type: "schedule"; phrase: string; timezone?: string }
     | { type: "schedule"; rule: ApiRule }
-    | { type: "event"; event: RoutineEvent }
+    | { type: "event"; event: RoutineEvent; github?: GitHubRoutineFilter }
     | { type: "once"; at: string; timezone?: string }
     | Omit<RoutineEmailTrigger, "status">
     | { type: "webhook"; methods?: RoutineHookMethod[]; groupBy?: string | null }
@@ -5724,9 +5814,17 @@ export interface AgentOwnMcpServer {
   needs?: string[];
   /** Variables it names only as `${VAR:-default}`: nothing is missing (absent from an older server or runner). */
   optional?: string[];
+  /** Its tools, as a turn that loaded it last listed them (runner protocol 103); absent until one did. */
+  tools?: string[];
   on: boolean;
-  /** The Vault keys (variable names) it starts with. */
+  /** The Vault keys (variable names) picked for it by hand. */
   keys: string[];
+  /** Variables it waits for that a Vault key of the same name fills by itself (absent from an older server). */
+  auto?: string[];
+  /** Variables it waits for that no Vault key fills yet. */
+  missing?: string[];
+  /** Its tools this agent doesn't get. */
+  hidden?: string[];
 }
 
 /**
@@ -5747,8 +5845,11 @@ export interface AgentOwnMcp {
   plan?: { label: string; owner: string | null } | null;
 }
 
-/** `PUT …/computer/own-mcp`: every server or none, or these servers with their keys. */
-export type AgentOwnMcpChange = { on: boolean } | { servers: { name: string; keys?: string[] }[] };
+/** One server as `PUT …/computer/own-mcp` takes it: its hand-picked keys and the tools it hides from the agent. */
+export type AgentOwnMcpPick = { name: string; keys?: string[]; hidden?: string[] };
+
+/** `PUT …/computer/own-mcp`: every server or none, or these servers with their keys and hidden tools. */
+export type AgentOwnMcpChange = { on: boolean } | { servers: AgentOwnMcpPick[] };
 
 // ── Connected computers (ADR 0025; apps/server/src/routes/machines.ts) ──────
 
@@ -5978,6 +6079,10 @@ export interface MachineBrowser {
   reason: string | null;
   /** That reason as a code the apps word (`machineReasonText`); absent from older servers, null from older runners. */
   code?: string | null;
+  /** No Google Chrome there, nor the runner's own Chrome for Testing: its agents' browsers fail. Absent from older servers. */
+  chromeMissing?: boolean;
+  /** `chrome` is the runner's own Chrome for Testing, since the computer has no browser of its own. */
+  chromeForTesting?: boolean;
 }
 
 /**
@@ -7289,6 +7394,11 @@ export interface MachineAccount {
   status: "active" | "signed_out";
   /** False: the computer's last look at its sign-in said nothing for sure; `status` is the last known (older servers leave it out). */
   statusKnown?: boolean;
+  /**
+   * Signed out by a refusal the computer saw: when, the HTTP status, and (its owner's eyes only) the CLI's words. Null
+   * while signed in or not said; absent: an older server.
+   */
+  signedOut?: { at: string; httpStatus: number | null; said: string | null } | null;
   /** Whose it is (the person who signed it in); null: nobody's. */
   ownerId: string | null;
   ownerName: string | null;
@@ -9163,6 +9273,8 @@ export interface AgentBrowserSettings {
   machine: { id: string; name: string } | null;
   /** Its default browser: a shared browser profile it may use (ADR 0110); null or absent = its own. */
   profileId?: string | null;
+  /** On, but its computer has no Google Chrome: every command fails until one is installed. Absent from older servers. */
+  chromeMissing?: boolean;
 }
 
 /** `GET …/agents/{id}/desktop` (ADR 0058): the agent's desktop as this person sees it. */

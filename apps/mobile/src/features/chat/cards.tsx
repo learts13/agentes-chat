@@ -56,7 +56,6 @@ import {
   Icon,
   LineIcon,
   MESSAGE_CARD_X,
-  PixelOrbit,
   PressScale,
   Text,
   TOUCH,
@@ -598,8 +597,9 @@ function ApprovalGroupItem({
  * the agent's why in three lines; its one warning when it has one; what will change (the text it writes, as the app
  * draws messages, or the email as it goes); "See the whole request ›" pushing the request's screen, where when to ask
  * for its agent is changed; then "Approve" (held for a second when the risk is high) beside "Refuse". No deadline counts
- * down on it. Who can't decide reads who it waits for. Decided, it folds to its title and how it ended in that state's
- * color, with when: the card's one time then.
+ * down on it. Who can't decide reads who it waits for. Decided, what it does stays (the title, where, what changes and
+ * "See the whole request ›") and how it ended takes the buttons' place, in that state's color, with when: the card's
+ * one time then.
  */
 function ApprovalAsk({ approval: a }: { approval: Approval }) {
   const { t, i18n } = useTranslation();
@@ -619,9 +619,10 @@ function ApprovalAsk({ approval: a }: { approval: Approval }) {
   const title = approvalHeadline(t, a, i18n.language);
   const where = useApprovalWhere(a, title);
   const decided = Boolean(answer);
-  const change = decided ? null : approvalChange(a);
-  // What will change: the text it writes, else an email or a message as it goes; nothing once decided.
-  const preview = decided ? undefined : change ? (
+  const change = approvalChange(a);
+  // What it changes: the text it writes, else an email or a message as it goes; once decided it stays, so what was
+  // approved is still there to read.
+  const preview = change ? (
     <ApprovalChangePreview change={change} />
   ) : hasApprovalPreview(a) ? (
     <ApprovalPreview approval={a} />
@@ -875,16 +876,22 @@ export function QuestionCard({ question, asker }: { question: AgentQuestion; ask
 export function ThreadLink({ thread }: { thread: ThreadInfo }) {
   const { t, i18n } = useTranslation();
   const c = useColors();
-  const dir = useRowDirectory();
   const surface = useSurface();
   // In a message, the conversation's shape, as its bubbles and cards.
   const cardCorners = useMessageCardCorners();
   const when = useWhen();
   const now = useNow(WORK_TICK_MS);
-  const faces = threadFaces(thread.participants, 2);
   // How its work stands, as the web's chip says it (ADR 0084 addendum): one state, and how long in place of the time.
   const state = thread.state === "open" ? threadWorkState(thread) : null;
   const tone = state ? threadWorkTone(state) : null;
+  // At work, its worker's face leads, in its aura: the one sign of its work (ADR 0084 §26).
+  const worker = tone === "working" ? thread.worker : null;
+  const faces = worker
+    ? [
+        { type: "agent" as const, id: worker },
+        ...threadFaces(thread.participants, 3).filter((f) => !(f.type === "agent" && f.id === worker)),
+      ].slice(0, 2)
+    : threadFaces(thread.participants, 2);
   // A return says when it comes ("Retorno às 00:32"), never for how long.
   const held = state && state !== "later" ? workTime(i18n.language, thread.since, now) : null;
   // From the touch on: its replies load while the finger is down, so it opens on them, at its end.
@@ -905,7 +912,7 @@ export function ThreadLink({ thread }: { thread: ThreadInfo }) {
       <View style={styles.faces}>
         {faces.map((f, i) => (
           <View key={`${f.type}:${f.id}`} style={i > 0 ? styles.overlap : undefined}>
-            <Face who={f} size={20} live={false} />
+            <Face who={f} size={20} live={false} mode={f.type === "agent" && f.id === worker ? "run" : "idle"} />
           </View>
         ))}
       </View>
@@ -923,9 +930,7 @@ export function ThreadLink({ thread }: { thread: ThreadInfo }) {
       )}
       {state ? (
         <View style={styles.tstate}>
-          {tone === "working" ? (
-            <PixelOrbit color={agentLook(dir.agentById.get(thread.worker ?? "")).color} size={14} />
-          ) : tone === "you" ? (
+          {tone === "working" ? null : tone === "you" ? (
             <WaitMark size={8} still />
           ) : (
             <Icon name="clock" size={14} color={c.faint} />
@@ -1038,14 +1043,14 @@ export function ThreadReplyingLink({
       style={[styles.tlinkBox, surface, cardCorners]}
       contentStyle={styles.tlink}
     >
+      {/* Each replying agent's face in its own aura (ADR 0084 §26), never one sign in the first one's colour. */}
       <View style={styles.faces}>
         {agentIds.slice(0, 2).map((id, i) => (
           <View key={id} style={i > 0 ? styles.overlap : undefined}>
-            <Face who={{ type: "agent", id }} size={20} live={false} />
+            <Face who={{ type: "agent", id }} size={20} live={false} mode="run" />
           </View>
         ))}
       </View>
-      <PixelOrbit color={agentLook(dir.agentById.get(agentIds[0] ?? "")).color} size={14} />
       <Text variant="label" tone="ink2" numberOfLines={1} style={styles.shrink}>
         {label}
       </Text>

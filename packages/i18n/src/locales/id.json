@@ -720,6 +720,10 @@
       "handover": "Masuk dengan akunmu dari perangkat lain…",
       "handoverFailed": "Kode sudah kedaluwarsa atau sudah dipakai.",
       "handoverFailedLead": "Masuk dengan emailmu, atau tampilkan kode baru di perangkat lain.",
+      "notFinished": "{{service}} tidak selesai",
+      "signInService": "Proses masuk",
+      "noAnswerIn": "Tidak ada yang kembali dalam 3 menit.",
+      "noAnswer": "Server tidak menjawab.",
       "connecting": "Menyelesaikan koneksi…",
       "refused": "Proses masuk tidak selesai.",
       "refusedLead": "Kembali ke aplikasi untuk mencoba lagi."
@@ -1898,6 +1902,9 @@
       "leadAny": "Hari ini ia mulai mengerjakan hasil kerja pertamanya.",
       "plan": "Paket {{name}}",
       "perMonth": "per bulan",
+      "discount_other": "−{{percent}}% selama {{count}} bulan",
+      "discountWas": "harga normal",
+      "discountAtCheckout": "Diskon diterapkan saat pembayaran.",
       "fine_other": "Agen tanpa batas dan hingga {{count}} orang. Batalkan dengan satu klik.",
       "finePersonal": "Agen tanpa batas, hanya untukmu. Batalkan dengan satu klik.",
       "fineAny": "Agen tanpa batas. Batalkan dengan satu klik.",
@@ -2982,6 +2989,10 @@
     "routineTagTip": "Buka rutinitas",
     "routineReport": "Lihat laporan",
     "routineReportHide": "Sembunyikan laporan",
+    "routineKind": "Rutinitas",
+    "reminderForYou": "Untukmu",
+    "reminderFor": "Untuk {{name}}",
+    "reminderTip": "Buka pengingat",
     "messages": "Pesan",
     "members": "Anggota: {{names}}",
     "details": "Detail kanal",
@@ -3606,6 +3617,8 @@
     "noComputer": "{{name}} tidak akan menjawab: AI-nya butuh komputer dan tidak ada satu pun.",
     "signedOut": "{{name}} tidak akan membalas karena AI-nya keluar dari akun.",
     "signedOut_female": "{{name}} tidak akan membalas karena AI-nya keluar dari akun.",
+    "signedOutAccount": "{{name}} tidak bisa berpikir: {{account}} sudah keluar dari akun.",
+    "signedOutVia": "{{account}} sudah keluar dari akun: {{name}} berpikir dengan {{via}} untuk sementara.",
     "notSignedIn": {
       "claude_code": "Claude Code belum masuk di komputer ini. Hubungkan akun Claude di halaman {{name}}.",
       "claude_code_female": "Claude Code belum masuk di komputer ini. Hubungkan akun Claude di halaman {{name}}.",
@@ -4738,7 +4751,8 @@
     "limit": "Lanjut dengan akun <to/> karena akun <from/> mencapai batasnya",
     "line": "Lanjut dengan akun <to/> karena akun <from/> hampir mencapai batasnya",
     "extra": "Lanjut dengan akun <to/> karena akun <from/> akan masuk ke penggunaan tambahan berbayar",
-    "busy": "Lanjut dengan akun <to/> karena akun <from/> sudah menjawab percakapan sebanyak yang bisa ditanganinya sekaligus"
+    "busy": "Lanjut dengan akun <to/> karena akun <from/> sudah menjawab percakapan sebanyak yang bisa ditanganinya sekaligus",
+    "signed_out": "Lanjut dengan akun <to/> karena akun <from/> sudah keluar"
   },
   "channelRefs": {
     "list": "Kanal",
@@ -5579,6 +5593,7 @@
     },
     "teamWatch": {
       "sign_in_other": "Login {{names}} sudah berakhir.",
+      "sign_in_soon_other": "Login {{names}} berakhir dalam 3 hari. Login lagi sebelum itu.",
       "connector_other": "{{names}} perlu dihubungkan ulang.",
       "mailbox_other": "Kotak surat {{names}} perlu dihubungkan ulang.",
       "database_other": "Database {{names}} perlu dihubungkan ulang.",
@@ -5662,7 +5677,8 @@
     "newSignIn": {
       "line": "Login baru ke akunmu: {{device}}",
       "lineBare": "Akunmu masuk di perangkat lain",
-      "app": "aplikasi agentes"
+      "app": "aplikasi agentes",
+      "github": "Akun GitHub @{{login}} ditautkan ke akunmu. Bukan kamu? Lepas tautannya di akunmu."
     },
     "what": {
       "mention": "<b>{{name}}</b> menyebutmu",
@@ -6282,9 +6298,12 @@
           "cursorKey": "Pakai kunci API Cursor saja",
           "copyLink": "Salin tautan",
           "openAgain": "Buka lagi",
-          "stepTwo": "Tempel kode yang ditampilkan Claude",
+          "stepTwo": "Tempel kode yang ditampilkan Claude setelah kamu masuk",
+          "codeHint": "Kode panjang dengan # di tengahnya. Jika Claude menampilkan kode verifikasi 6 digit, ketik kode itu di halaman Claude yang terbuka dari sini, lalu halaman itu menampilkan kode panjangnya. Jika halaman itu sudah tidak ada, pilih “Sign in here instead” dan selesaikan di sana.",
           "codeLabel": "Kode Claude",
           "notCode": "Itu sepertinya bukan kode Claude.",
+          "notCodeEmail": "Itu kode verifikasi 6 digit dari Claude. Ketik kode itu di halaman Claude yang terbuka dari sini, lalu tempel kode panjang yang ditampilkannya. Jika halaman itu sudah tidak ada, pilih “Sign in here instead” dan selesaikan di sana.",
+          "stalled": "Belum ada kode? Jika Claude menampilkan kode verifikasi 6 digit, ketik kode itu di halaman Claude yang terbuka dari sini, lalu tempel kode panjangnya di sini. Jika halaman itu sudah tidak ada, pilih “Sign in here instead”, atau coba lagi.",
           "stepTwoGoogle": "Tempel kode yang ditampilkan Google",
           "codeLabelGoogle": "Kode Google",
           "stepTwoDevin": "Tempel kode yang ditampilkan Devin",
@@ -6728,6 +6747,7 @@
         "computer_busy": "Komputer terus sibuk dengan tugas lain.",
         "computer_failed": "Komputer mengalami masalah dan berhenti.",
         "computer_timeout": "Komputer terlalu lama menjawab.",
+        "computer_recovering": "Komputer mengalami masalah dan sedang kami mulai ulang. Kirim pesannya lagi dalam beberapa menit, setelah komputer kembali.",
         "disk_full": "Disk komputer ini penuh. Hapus file yang tidak kamu perlukan lagi di sana (agen bisa melakukannya setelah ada sedikit ruang), atau minta admin mengosongkan ruang.",
         "cli_failed": "Program {{brain}} berhenti karena kesalahan: {{detail}}",
         "cli_stopped": "Program {{brain}} berhenti karena kesalahan.",
@@ -6755,7 +6775,6 @@
       "ownMcp": {
         "title": "Gunakan server MCP Anda",
         "hint": "Claude Code juga memuat server MCP yang Anda tambahkan di {{machine}} dengan cakupan pengguna (`claude mcp add --scope user`) dan pengaturan pengguna Anda di sana, dan apa yang diizinkannya berjalan tanpa bertanya di chat. Siapa pun yang bisa berbicara dengan {{name}} bisa menggunakannya.",
-        "hintPick": "Claude Code di {{machine}} memuat server yang dinyalakan di sini, dari yang ditambahkan di sana dengan cakupan pengguna (`claude mcp add --scope user`). Setiap alatnya meminta di chat sesuai persetujuan agen, dan Selalu setujui menyimpan satu alat. Siapa pun yang bisa berbicara dengan {{name}} bisa memakainya.",
         "blocked": {
           "brain": "Hanya berfungsi saat agen menggunakan Claude Code.",
           "system": "Di {{machine}} setiap agen bekerja sebagai penggunanya sendiri, jadi tidak bisa membaca milik Anda.",
@@ -6766,13 +6785,6 @@
         "onlyPairer": "Hanya pemilik {{machine}} yang menyalakan server atau kunci. Anda bisa mematikannya.",
         "plan": "Berpikir dengan {{label}}, paket milik {{owner}}: apa yang dibaca server ini masuk ke akun itu.",
         "planOwnerless": "Berpikir dengan {{label}}: apa yang dibaca server ini masuk ke akun itu.",
-        "kind": {
-          "stdio": "Program di komputer",
-          "http": "Alamat di jaringan",
-          "sse": "Alamat di jaringan"
-        },
-        "needs": "Menunggu {{names}}",
-        "optional": "Opsional (punya nilai bawaan): {{names}}",
         "keys": {
           "title": "Kunci Vault",
           "hint": "Hanya server MCP ini yang menerimanya, di lingkungannya sendiri: tidak pernah Claude Code, file, atau perintah. Di tempat agen tidak bekerja sebagai pengguna sendiri, perintah agen yang gigih tetap bisa membaca lingkungan proses lain, jadi di sana berikan kunci hanya kepada agen yang Anda percaya.",
@@ -6782,6 +6794,25 @@
           "none": "Belum ada kunci Vault yang dibagikan dengan {{name}}."
         }
       }
+    },
+    "toolServers": {
+      "title": "Server alat di {{machine}}",
+      "hint": "Server MCP yang ditambahkan di {{machine}} dengan `claude mcp add --scope user`. {{name}} hanya memakai yang tercantum di sini, dan setiap alatnya meminta izin sesuai persetujuannya. Siapa pun yang bisa berbicara dengan {{name}} bisa memakainya.",
+      "none": "{{name}} belum memakai satu pun.",
+      "add": "Tambah server alat",
+      "remove": "Berhenti memakai {{server}}",
+      "runsOn": "Berjalan di {{machine}}",
+      "online": "Layanan daring",
+      "ready": "Siap",
+      "needs_other": "Perlu {{count}} kunci: {{names}}",
+      "openVault": "Buka Vault",
+      "chooseTools": "Pilih alat",
+      "toolsAll_other": "Semua {{count}} alat",
+      "toolsSome_other": "{{shown}} dari {{count}} alat",
+      "toolsUnknown": "Alatnya muncul di sini setelah {{name}} memakainya.",
+      "toolsHint": "{{name}} tidak pernah melihat alat yang tidak dicentang, dan panggilan ke alat itu ditolak.",
+      "advanced": "Lanjutan",
+      "linked": "Terhubung lewat nama: {{names}}"
     },
     "settings": {
       "sections": "Bagian pengaturan",
@@ -8366,6 +8397,10 @@
       "label": "Jalankan kode",
       "description": "Jalankan kode dan skrip skill di komputer agen. File tetap tersimpan antarpercakapan."
     },
+    "sandbox_files": {
+      "label": "Hanya file",
+      "description": "Membaca dan mengedit file di foldernya di komputer agen, tanpa perintah."
+    },
     "browser_use": {
       "label": "Pakai browser",
       "description": "Menjelajah situs di browsernya sendiri di komputernya (login disimpan per agen)."
@@ -9355,7 +9390,10 @@
         "issue_created": "Error Sentry baru"
       },
       "github": {
-        "pr_opened": "PR dibuka di GitHub"
+        "pr_opened": "PR dibuka di GitHub",
+        "pr_updated": "Commit baru di PR GitHub",
+        "pr_comment": "Komentar di PR GitHub",
+        "pr_closed": "PR digabung atau ditutup di GitHub"
       },
       "issue": {
         "created": "Tugas dibuat di agentes"
@@ -9369,6 +9407,31 @@
     },
     "when": {
       "event": "Kapan: {{event}}"
+    },
+    "github": {
+      "title": "Pull request yang mana",
+      "repos": "Repositori",
+      "reposExample": "pemilik/nama atau pemilik/*. Kosong: semua repositori yang boleh dipakai agen.",
+      "reposInvalid": "Tulis setiap repositori sebagai pemilik/nama, misalnya octo-org/app.",
+      "reposPlaceholder": "octo-org/app",
+      "byOurAgents": "Hanya pull request yang dibuka agen kami",
+      "authors": "Dibuka oleh",
+      "authorsExample": "Nama pengguna GitHub. Kosong: siapa saja.",
+      "authorsInvalid": "Tulis nama pengguna GitHub, misalnya octocat.",
+      "authorsPlaceholder": "octocat",
+      "commenters": "Komentar dari",
+      "commentersHint": "Anggota dihitung dari akun GitHub yang mereka pakai untuk masuk. Tidak ada yang dipilih: hanya orang dengan akses tulis ke repositori.",
+      "commentersSearch": "Cari anggota",
+      "paths": "Hanya saat file ini berubah",
+      "pathsExample": "Pola seperti src/** atau *.md. Kosong: file apa saja.",
+      "ignorePaths": "Abaikan perubahan pada",
+      "ignorePathsExample": "Pola seperti docs/ atau *.lock.",
+      "pathsInvalid": "Buat setiap pola kurang dari 200 karakter.",
+      "pathsPlaceholder": "src/**",
+      "sameRepoOnly": "Lewati pull request dari fork",
+      "cap": "Jalankan per pull request per hari",
+      "capExample": "Paling banyak segini. Dari 1 sampai {{max}}.",
+      "capInvalid": "Pilih bilangan bulat dari 1 sampai {{max}}."
     },
     "form": {
       "active": "Aktif: berjalan sesuai jadwal",
@@ -11285,6 +11348,9 @@
       "noAgent": "Belum ada agen",
       "ownOn": "Masuk di {{computer}} · agennya berpikir dengan akun ini",
       "signedOut": "Sudah keluar. Masuk lagi agar agenmu bisa memakainya.",
+      "signedOutWhy": "Keluar {{when}}: {{reason}}. Masuk lagi agar agenmu bisa memakainya.",
+      "refusedReason": "login ditolak",
+      "refusedReasonHttp": "login ditolak (HTTP {{status}})",
       "signedOutFor_other": "{{agents}} sudah keluar.",
       "keyRefused": "Kunci ditolak: ganti dengan yang baru.",
       "statusUnknown": "Komputer tidak bisa memastikan login kali ini. Komputer akan mengeceknya lagi sendiri.",
@@ -11439,7 +11505,17 @@
     },
     "worksFor": "{{name}} hanya bekerja untuk {{owner}}. Untuk membalas, bicaralah dengan {{owner}}.",
     "messageOwner": "Buka obrolan dengan {{owner}}",
-    "goToChannel": "Buka #{{channel}}"
+    "goToChannel": "Buka #{{channel}}",
+    "plan": {
+      "only": "{{name}} hanya menjawab {{owner}}, dengan paket milik {{owner}}.",
+      "open": "Izinkan semua orang memakai",
+      "confirm": "Agen di paket milik {{owner}} akan menjawab semua orang yang bisa berbicara dengan mereka.",
+      "confirmMine": "Agen di paket Anda akan menjawab semua orang yang bisa berbicara dengan mereka.",
+      "confirmThis": "Agen di paket ini akan menjawab semua orang yang bisa berbicara dengan mereka.",
+      "opened": "{{name}} sekarang menjawab semua orang.",
+      "openedResend": "{{name}} sekarang menjawab semua orang. Kirim pesan Anda lagi.",
+      "ask": "Minta ke {{owner}}"
+    }
   },
   "editors": {
     "section": "Siapa yang bisa mengedit",
@@ -12980,7 +13056,8 @@
       "none": "Tanpa akses",
       "read": "Baca",
       "write": "Baca dan tulis",
-      "custom": "Kustom"
+      "custom": "Kustom",
+      "files": "Hanya file"
     },
     "levelOf": "Level di {{name}}",
     "cell": "{{agent}} di {{resource}}: {{level}}",
@@ -12990,6 +13067,13 @@
     "asksLegend": "meminta persetujuan",
     "customText": "Diberikan per alat. Pilih level untuk menyederhanakannya.",
     "lockedShell": "Mati: berpikir di komputernya, tetapi hanya bertindak lewat alat agentes.chat, tanpa terminal atau file.",
+    "filesOnlyShell": "Hanya file: membaca dan mengedit file di foldernya dengan alat file milik programnya sendiri, tanpa terminal.",
+    "filesOnlyLocked": "Hanya file: program agen ini tidak bisa dibatasi ke alat filenya, jadi ia membaca dan mengedit file lewat alat agentes.chat, tanpa terminal.",
+    "ownMcp": {
+      "off": "Mati",
+      "every": "Semua server di sana",
+      "note": "Pengaturan tersendiri, terpisah dari Jalankan kode: tetap aktif tanpa terminal, dan setiap alat meminta persetujuan sesuai aturan persetujuan."
+    },
     "noTools": "Belum ada alat.",
     "toolsMore_other": "{{tools}} dan {{count}} lainnya",
     "noAgents": "Buat agen untuk menentukan aplikasi yang dipakainya dan apa yang dilakukannya di tiap aplikasi.",
@@ -13042,6 +13126,7 @@
         "write": "Membuat pengingat dan rutinitas untuk siapa pun yang meminta."
       },
       "sandbox": {
+        "read": "Membaca dan mengedit file di foldernya di komputernya, tanpa perintah.",
         "write": "Menjalankan kode di komputer agen."
       },
       "browser": {
@@ -13615,6 +13700,56 @@
       "forPerson": "{{agent}}, agen {{person}} di agentes.chat",
       "alone": "{{agent}}, agen di agentes.chat"
     },
+    "create": {
+      "title": "Buat app GitHub",
+      "owner": "Siapa pemiliknya di GitHub",
+      "mine": "Akun saya",
+      "org": "Sebuah organisasi",
+      "orgLabel": "Organisasi",
+      "orgHelp": "Namanya di GitHub, seperti di github.com/acme. Anda harus menjadi salah satu pemiliknya.",
+      "name": "Agen {{workspace}}"
+    },
+    "face": {
+      "title": "Wajahnya di GitHub",
+      "text": "Selama app belum punya logo, GitHub menampilkan foto {{owner}} di semua yang ditulis agen di sana. Unggah logo kami di Display information.",
+      "download": "Unduh logo"
+    },
+    "transfer": {
+      "title": "Pindahkan ke {{org}}",
+      "text": "App ini milik akun pribadi {{owner}}. Di GitHub, buka Advanced, lalu Transfer ownership. Instalasi dan kuncinya tetap ada."
+    },
+    "me": {
+      "linkedAs": "Akun GitHub Anda: tertaut sebagai @{{login}}.",
+      "linked": "Akun GitHub Anda: tertaut.",
+      "notLinked": "Akun GitHub Anda belum tertaut, jadi komentar Anda di GitHub tidak membangunkan agen.",
+      "link": "Tautkan akun GitHub saya",
+      "isYou": "Apakah {{owner}} Anda?",
+      "isYouText": "Tautkan akun GitHub Anda agar komentar Anda di pull request agen membangunkan mereka.",
+      "thisIsMe": "Ini saya"
+    },
+    "linked": "Akun GitHub tertaut. Komentar Anda di GitHub sekarang membangunkan agen.",
+    "linkOtherUser": "Akun itu sudah tertaut ke akun lain di sini. Lepaskan tautannya di sana dulu.",
+    "callback": {
+      "title": "URL callback",
+      "text": "Tambahkan Callback URL ini di pengaturan aplikasi:",
+      "askOwner": "Minta pemilik server ini menambahkan Callback URL ini di pengaturan aplikasi GitHub:",
+      "need": "Tambahkan Callback URL barunya",
+      "open": "Buka pengaturan aplikasi",
+      "done": "Sudah, coba lagi",
+      "copy": "Salin Callback URL",
+      "missing": "GitHub belum bisa mengembalikan Anda ke alamat baru server ini. Pengelola server menambahkannya sebagai Callback URL di pengaturan aplikasi GitHub."
+    },
+    "undo": {
+      "title": "Lepas tautan akun GitHub?",
+      "lead": "Sebuah akun GitHub baru saja ditautkan ke akunmu. Kalau bukan kamu, lepas tautannya di sini. Semua sesi akunmu juga dikeluarkan.",
+      "button": "Lepas tautan",
+      "done": "Tautan @{{login}} dilepas",
+      "doneLead": "Komentarnya di GitHub tidak lagi membangunkan agen atas namamu. Semua sesi akunmu sudah dikeluarkan, kalau-kalau ada orang lain yang punya sesi. Masuk lagi.",
+      "ended": "Tautan sudah dilepas",
+      "endedLead": "Tautan @{{login}} sudah dilepas sebelumnya. Semua sesi akunmu sudah dikeluarkan, kalau-kalau ada orang lain yang punya sesi. Masuk lagi.",
+      "gone": "Tautan ini sudah tidak berlaku",
+      "goneLead": "Tautan ini sudah dipakai atau kedaluwarsa. Lepas tautan GitHub dari cara masuk di akunmu."
+    },
     "manifestPage": {
       "title": "Membuat aplikasi GitHub",
       "continue": "Lanjutkan di GitHub"
@@ -13622,7 +13757,7 @@
     "server": {
       "title": "Aplikasi GitHub server ini",
       "lead": "Dengan aplikasi ini, agen muncul di GitHub sebagai aplikasi, bukan sebagai akun seseorang.",
-      "without": "GitHub membuat aplikasi di akunmu dengan semuanya sudah terisi, lalu kembali ke sini. Agar dimiliki organisasi, pindahkan nanti di GitHub.",
+      "without": "GitHub membuat app dengan semua sudah terisi, lalu kembali ke sini.",
       "permissions": "Aplikasi meminta izin repositori yang luas, tetapi setiap panggilan mendapat token yang hanya berisi apa yang dibutuhkan alatnya.",
       "create": "Buat aplikasi di GitHub",
       "state": {
@@ -13643,6 +13778,20 @@
       "created": "Aplikasi GitHub dibuat. Ruang kerja di sini sekarang bisa memasangnya.",
       "removed": "Aplikasi GitHub dihapus dari server ini."
     }
+  },
+  "signIns": {
+    "title": "Cara masuk",
+    "linked": "Tertaut",
+    "linkedAs": "Tertaut sebagai @{{login}}",
+    "notLinked": "Belum tertaut",
+    "link": "Tautkan",
+    "unlink": "Lepaskan",
+    "linkName": "Tautkan {{provider}}",
+    "unlinkName": "Lepaskan {{provider}}",
+    "unlinked": "{{provider}} dilepas.",
+    "linkedToast": "Tertaut. Sekarang Anda bisa masuk dengannya.",
+    "last": "Ini satu-satunya cara Anda masuk. Tambahkan kata sandi atau tautkan cara lain dulu.",
+    "emailMismatch": "Akun itu memakai alamat email lain. Tautkan akun dengan alamat akun ini."
   },
   "oauthReturn": {
     "cancelled": "Koneksi dibatalkan. Tidak ada yang berubah.",
@@ -16407,6 +16556,9 @@
       "actTakeOver": "Ambil alih rutinitas sebelum mengubah instruksi atau agennya.",
       "takeOverNoAccess": "Bergabunglah ke percakapan rutinitas sebelum mengambil alihnya.",
       "agentNotInChannel": "Tambahkan agen ke percakapan dulu.",
+      "githubRepoInvalid": "Tulis setiap repositori sebagai pemilik/nama ({{repo}} bukan).",
+      "githubAuthorInvalid": "{{login}} bukan nama pengguna GitHub. Periksa penulisannya.",
+      "githubRepoNotAllowed": "Agen tidak boleh memakai {{repo}}. Tambahkan ke repositori agen, atau hapus dari sini.",
       "webhookPaused": "Aktifkan rutinitas untuk mengujinya.",
       "groupByInvalid": "Tulis jalur seperti conversation.id, dengan nama kolom di antara setiap titik.",
       "continueExtraOff": "Jatah periode paket ini sudah habis dan pekerjaan panjang agen ini tidak memakai pemakaian tambahan berbayar dari paket. Agen melanjutkan setelah reset.",
@@ -16536,8 +16688,9 @@
       "noLink": "Hanya skill yang dipasang dari tautan yang diperbarui dari tautan itu.",
       "noPendingUpdate": "Tidak ada pembaruan skill ini yang menunggu.",
       "pickedTwice": "Dua skill yang dipilih sama-sama bernama {{name}}. Pilih salah satunya saja.",
-      "draftUnavailable": "Saat ini tidak ada model AI yang bisa menulis skill. Coba lagi sebentar lagi.",
+      "draftUnavailable": "AI yang menulis skill sedang sibuk dengan pekerjaan agen. Coba lagi setelah selesai.",
       "draftNoAi": "Workspace belum punya AI untuk menulis skill. Hubungkan paket atau kunci API.",
+      "draftPlanFailed": "Paket AI yang terhubung tidak menjawab. Hubungkan lagi atau hubungkan AI lain.",
       "draftFailed": "Skill tidak bisa ditulis. Coba lagi.",
       "draftEmpty": "Ceritakan bagaimana pekerjaannya dilakukan.",
       "changeEmpty": "Sebutkan apa yang perlu diubah.",
@@ -19124,10 +19277,6 @@
       "held": "Menunggu persetujuan…",
       "said": "“{{text}}”"
     },
-    "trail": {
-      "label": "Yang sudah dikerjakan {{name}}",
-      "earlier_other": "{{count}} langkah sebelumnya"
-    },
     "consult": {
       "asking": "{{from}} sedang bertanya ke {{to}}",
       "answered": "{{to}} sudah menjawab. {{from}} sedang menulis",
@@ -19146,10 +19295,25 @@
       "expired": "{{name}} tidak menjawab tepat waktu",
       "failed": "{{name}} tidak bisa menjawab",
       "failedNote": "{{name}} tidak bisa menyelesaikan",
+      "delivered": "{{name}} sudah menerimanya: tidak ada yang perlu dijawab",
+      "stopped": "{{name}} berhenti sebelum selesai",
+      "neverStarted": "{{name}} tidak pernah memulainya",
+      "noReply": "{{name}} selesai tanpa membalas",
       "asked": "{{name}} bertanya",
       "wrote": "{{name}} menulis",
       "answerOf": "Jawaban {{name}}",
       "private": "Obrolan khusus antara {{from}} dan {{to}}"
+    },
+    "consultReason": {
+      "noReply": "Berakhir tanpa jawaban.",
+      "stopped": "Seseorang sengaja menghentikan pekerjaannya.",
+      "chainStopped": "Berhenti bersama pekerjaan yang memintanya.",
+      "neverStarted": "Tidak ada pekerjaan untuk ini yang sempat dimulai.",
+      "waitedComputer": "Komputernya tidak bisa mengambilnya selama berjam-jam.",
+      "waitedPlan": "Paket atau anggaran AI-nya tetap di batas selama berjam-jam.",
+      "waitedAi": "AI-nya tetap tidak tersedia selama berjam-jam.",
+      "waitedWork": "Tertahan di belakang tugas panjang yang sedang dikerjakannya.",
+      "again": "{{why}} Untuk mencoba lagi, bicaralah dengan {{name}}."
     },
     "consultGroup": {
       "progress": "{{done}} dari {{total}}",
@@ -19176,6 +19340,10 @@
       "answered": "sudah menjawab",
       "noAnswer": "tidak menjawab",
       "notFinished": "tidak selesai",
+      "delivered": "terkirim",
+      "stopped": "berhenti",
+      "neverStarted": "tidak dimulai",
+      "noReply": "selesai tanpa membalas",
       "someAnswered": "{{done}} dari {{total}} menjawab",
       "labelMany": "Percakapan {{from}} dengan {{to}}",
       "askedHere": "meminta",
@@ -20157,6 +20325,10 @@
   },
   "browser": {
     "title": "Browser",
+    "chrome": {
+      "get": "Unduh Google Chrome",
+      "notFound": "Perlu Google Chrome: tidak ditemukan di {{computer}}"
+    },
     "agent": {
       "description": "Browser khusus untuk {{name}}, di komputer ini. Browser ini membuka situs, membaca halaman, dan mengisi formulir.",
       "use": "Bisa memakai browser",
@@ -20247,6 +20419,9 @@
       "offHelp": "Orang yang menghubungkan komputer menyalakannya di sini atau di aplikasi agentes.chat di komputer itu: Pengaturan › {{device}} ini › Folder dan alat.",
       "needsCommand": "Butuh perintah",
       "notReady": "Belum siap",
+      "needsChrome": "Perlu Google Chrome",
+      "noChrome": "Google Chrome tidak ditemukan di {{computer}}, jadi browser agen tidak bisa dibuka di sana. Instal, lalu Chrome langsung dipakai tanpa memulai ulang.",
+      "chromeForTesting": "Komputer ini tidak punya Google Chrome, jadi agen memakai Chrome for Testing, yang tidak memperbarui dirinya sendiri.",
       "turnOff": "Matikan",
       "turnOffLabel": "Matikan browser di komputer ini",
       "inUse": "Sedang dipakai",
@@ -20433,6 +20608,10 @@
       "goNotAllowed": "Itu di luar situs yang boleh dibuka {{name}}.",
       "goBadAddress": "Itu sepertinya bukan alamat. Coba example.com.",
       "goFailed": "Situs tidak terbuka. Periksa alamatnya.",
+      "chromeMissing": "{{computer}} tidak punya Google Chrome, yang dipakai browser. Instal di sana, lalu coba lagi.",
+      "chromeMissingAdmin": "{{computer}} tidak punya Google Chrome, yang dipakai browser. Admin-nya perlu menjalankan lagi penginstal agentes.chat di komputer itu.",
+      "chromeMissingCloud": "Google Chrome tidak ada di {{computer}}, dan agentes.chat yang memperbaikinya. Coba lagi nanti.",
+      "chromeOutdated": "Google Chrome di {{computer}} lebih lama dari versi terakhir yang dipakai browser ini. Perbarui di sana, lalu coba lagi.",
       "backTitle": "Kembalikan ke {{name}}",
       "backLabel": "Catatan untuk {{name}}",
       "backPlaceholder": "Opsional: ada yang perlu diketahui {{name}}?",
@@ -21512,7 +21691,7 @@
       "alerted": "memperingatkan: {{text}}",
       "changed": "Diubah: {{text}}",
       "ask": "Minta perubahan",
-      "askPlaceholder": "Mis.: pisahkan per kanal, atau bandingkan dengan minggu yang sama tahun lalu",
+      "askPlaceholder": "Mis.: periode lain atau perbandingan lain",
       "askTo": "ke {{name}}",
       "send": "Kirim",
       "sent": "{{name}} sedang membuat ulang widget-nya.",

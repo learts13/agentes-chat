@@ -36,9 +36,11 @@ import { errorText } from "@agenteschat/client/lib/errors";
 import { relativeTime } from "@agenteschat/client/lib/format";
 import {
   appAccountsText,
+  BOT_LOGO_PATH,
   githubDisconnectNote,
   missingEventsText,
   serverAppNeedText,
+  serverAppSteps,
   serverAppToSetUp,
 } from "@agenteschat/client/lib/github-app";
 import { choiceOf, mailboxName, newestAccount } from "@agenteschat/client/lib/mail";
@@ -79,7 +81,13 @@ import {
   DatabaseReconnectDialog,
   DatabaseScopeDialog,
 } from "@/components/DatabaseConnect";
-import { GitHubAppPanel, RemoveServerAppDialog, useCreateServerApp } from "@/components/GitHubAppPanel";
+import {
+  GitHubAppPanel,
+  RemoveServerAppDialog,
+  useCallbackAdded,
+  useCreateServerApp,
+  useLinkGitHub,
+} from "@/components/GitHubAppPanel";
 import {
   MailAddressesDialog,
   MailConnectFlow,
@@ -90,6 +98,7 @@ import {
   mailChoiceName,
   mailChoices,
 } from "@/components/MailConnect";
+import { CommandBlock } from "@/components/machine-bits";
 import { type OwnerTab, OwnerTabs, PersonalOf } from "@/components/OwnerScope";
 import { useOrg } from "@/components/org-context";
 import { useAgentsAccess } from "@/hooks/useAgentsAccess";
@@ -181,6 +190,8 @@ export function ConnectorsSection({
   const githubApp = useGitHubApp(org.id).data;
   const serverApp = githubApp?.setup;
   const createApp = useCreateServerApp();
+  const linkGitHub = useLinkGitHub();
+  const callbackAdded = useCallbackAdded();
   const [removingApp, setRemovingApp] = useState(false);
   const [removing, setRemoving] = useState<ConnectedItem | null>(null);
   const [renaming, setRenaming] = useState<ConnectedItem | null>(null);
@@ -548,6 +559,70 @@ export function ConnectorsSection({
       disconnect: () => setRemovingDb(db),
     };
   };
+  /**
+   * What the server's app still asks on GitHub, once GitHub said who owns it: our logo (without one GitHub shows its
+   * owner's picture on every pull request and comment), moving a person's app to the organization it's installed on,
+   * and linking the owner's own GitHub account ("Sou eu").
+   */
+  const serverAppStepLines = () => {
+    const steps = serverAppSteps(githubApp);
+    if (!steps) return [];
+    const open = (href: string) => (
+      <Button asChild size="sm">
+        <a href={href} target="_blank" rel="noopener noreferrer">
+          <Icon name="external" size={14} />
+          {t("githubApp.server.open")}
+        </a>
+      </Button>
+    );
+    return [
+      {
+        id: "face",
+        title: t("githubApp.face.title"),
+        text: t("githubApp.face.text", { owner: steps.owner }),
+        action: (
+          <span className="ac-acts">
+            <Button asChild size="sm">
+              <a href={BOT_LOGO_PATH} download="agentes-chat-bot.png">
+                <Icon name="download" size={14} />
+                {t("githubApp.face.download")}
+              </a>
+            </Button>
+            {open(steps.settingsUrl)}
+          </span>
+        ),
+      },
+      ...(steps.transfer
+        ? [
+            {
+              id: "transfer",
+              title: t("githubApp.transfer.title", { org: steps.transfer.org }),
+              text: t("githubApp.transfer.text", { owner: steps.owner }),
+              action: open(steps.transfer.url),
+            },
+          ]
+        : []),
+      ...(steps.isYou
+        ? [
+            {
+              id: "me",
+              title: t("githubApp.me.isYou", { owner: steps.owner }),
+              text: t("githubApp.me.isYouText"),
+              action: (
+                <Button
+                  size="sm"
+                  loading={linkGitHub.pending}
+                  disabled={linkGitHub.pending}
+                  onClick={() => linkGitHub.run(`/org/${org.id}/settings/connectors?service=on:github-app`)}
+                >
+                  {t("githubApp.me.thisIsMe")}
+                </Button>
+              ),
+            },
+          ]
+        : []),
+    ];
+  };
   // This server's GitHub app (its owner's, never on agentes.chat Cloud): to create while missing, then its own page.
   const fromServerApp = (setup: NonNullable<typeof serverApp>): Linked => {
     const name = t("githubApp.server.title");
@@ -568,13 +643,7 @@ export function ConnectorsSection({
       </Button>
     );
     const create = (
-      <Button
-        size="sm"
-        variant="primary"
-        loading={createApp.pending}
-        disabled={createApp.pending}
-        onClick={createApp.run}
-      >
+      <Button size="sm" variant="primary" onClick={createApp.run}>
         {t("githubApp.server.create")}
       </Button>
     );
@@ -620,6 +689,34 @@ export function ConnectorsSection({
               ),
               action: setup.htmlUrl ? outside(setup.htmlUrl, t("githubApp.server.open")) : undefined,
             },
+            // The server's address moved since the app was made: GitHub sends nobody back here until it has this one.
+            ...(setup.callback
+              ? [
+                  {
+                    id: "callback",
+                    title: t("githubApp.callback.title"),
+                    text: (
+                      <>
+                        {t("githubApp.callback.text")}
+                        <CommandBlock command={setup.callback.url} labelled />
+                      </>
+                    ),
+                    action: (
+                      <span className="ac-acts">
+                        {setup.settingsUrl && outside(setup.settingsUrl, t("githubApp.callback.open"))}
+                        <Button
+                          size="sm"
+                          loading={callbackAdded.pending}
+                          disabled={callbackAdded.pending}
+                          onClick={() => callbackAdded.run()}
+                        >
+                          {t("githubApp.callback.done")}
+                        </Button>
+                      </span>
+                    ),
+                  },
+                ]
+              : []),
             ...(events
               ? [
                   {
@@ -630,6 +727,7 @@ export function ConnectorsSection({
                   },
                 ]
               : []),
+            ...serverAppStepLines(),
           ],
       more: [],
       disconnect: setup.source === "settings" && !setup.canCreate ? () => setRemovingApp(true) : undefined,
@@ -874,6 +972,8 @@ export function ConnectorsSection({
       />
       <RenameDialog item={renaming} onClose={() => setRenaming(null)} />
       <RemoveServerAppDialog open={removingApp} onClose={() => setRemovingApp(false)} />
+      {createApp.dialog}
+      {linkGitHub.dialog}
       <MoveToTeamDialog item={moving} onClose={() => setMoving(null)} />
       <TakeOffDialog item={takingOff} agents={takingOff ? using(takingOff) : []} onClose={() => setTakingOff(null)} />
     </div>

@@ -35,6 +35,7 @@ import {
   PHONES_PROTOCOL,
   type PubSub,
   parseRunnerFrame,
+  RIGHT_HAND_FOLDER_PROTOCOL,
   type RunnerAccess,
   type RunnerFrame,
   type RunnerPause,
@@ -61,6 +62,7 @@ import {
   stampSignOuts,
   storedExecutors,
   storeMachineAccess,
+  storeMachineBrowser,
   storeMachineExecutors,
   storeMachinePermissions,
   storeMachineToolchains,
@@ -505,6 +507,9 @@ export function isNewWork(request: MachineRequest) {
   }
 }
 
+/** What the operator says is done to a computer that its next hello ends: a move or a conversion ends by its word. */
+const ENDS_AT_HELLO: ReadonlySet<string> = new Set(["restarting", "updating", "host_maintenance"]);
+
 /** A computer whose app predates phones gets no `phone.*` op: it would answer an unknown op. */
 const phonesTooOld = (name: string) =>
   new MachineRequestError("unsupported", `The computer ${name} needs an update before agents can use its phones.`);
@@ -724,7 +729,7 @@ export function createMachineHub(deps: MachineHubDeps) {
     (input) => {
       const call: TaskCall = async (_machineId, request) => {
         if (conn.orgId) await assertCanWork(db, conn.orgId, input.agent.id);
-        return callLocal(conn, await outgoing(conn.orgId, request, conn.protocol));
+        return callLocal(conn, await outgoing(conn.orgId, request, conn.protocol, conn.machineId));
       };
       return startMachineTask({ db, pubsub, call }, input);
     };
@@ -769,25 +774,25 @@ export function createMachineHub(deps: MachineHubDeps) {
 
   /**
    * ADR 0133: the computer's runner drives its own Google Chrome now and found none (one that updated itself, say),
-   * so its agents' browsers fail until someone installs it. The Cloud's computers are ours to fix: an error report.
+   * nor could fetch Chrome for Testing instead (protocol 101), so its agents' browsers fail until someone installs it. The Cloud's computers are ours to fix: an error report.
    * Elsewhere, with the browser on, the person who can install it hears it once. The agent also says so when it
    * tries.
    */
   async function chromeWentMissing(
-    machine: Pick<MachineRow, "id" | "orgId" | "name" | "kind" | "pairedByUserId">,
-    frame: Extract<RunnerFrame, { type: "hello" }>,
+    machine: Pick<MachineRow, "id" | "orgId" | "name" | "kind" | "pairedByUserId" | "os">,
+    browserOn: boolean,
   ) {
     if (machine.kind === "managed") {
       deps.errors?.capture(new Error("Google Chrome failed an agent's browser (missing)"), {
         org_id: machine.orgId,
         machine_id: machine.id,
-        os: frame.os,
+        os: machine.os,
         browser_failure: "missing",
-        reason: "agentes.chat found no Google Chrome on this computer when it connected.",
+        reason: "agentes.chat found no Google Chrome on this computer.",
       });
       return;
     }
-    if (frame.access?.tools.browser !== true) return;
+    if (!browserOn) return;
     await notifyComputerNoChrome({ db, pubsub }, machine, new Date());
   }
 
@@ -871,8 +876,8 @@ export function createMachineHub(deps: MachineHubDeps) {
         // Awake: whatever put it in standby is over (ADR 0161).
         standbyAt: null,
         wakeWantedAt: null,
-        // Back from a restart or an update: it is over, whatever the operator says next (ADR 0257).
-        ...(machine.maintenance?.kind === "restarting" || machine.maintenance?.kind === "updating"
+        // Back from a restart, an update or its server's trouble: it is over, whatever the operator says next (ADR 0257).
+        ...(machine.maintenance && ENDS_AT_HELLO.has(machine.maintenance.kind)
           ? { movingAt: null, maintenance: null }
           : {}),
         ...(nextHostName && nextHostName !== machine.name ? { name: nextHostName } : {}),
@@ -1008,7 +1013,7 @@ export function createMachineHub(deps: MachineHubDeps) {
       deps.log?.warn("managed machine hello failed", { machineId: machine.id, error: String(error) }),
     );
     if (frame.browser?.chromeMissing && !machine.executors?.browser?.chromeMissing) {
-      await chromeWentMissing(machine, frame).catch((error) =>
+      await chromeWentMissing({ ...machine, os: frame.os }, frame.access?.tools.browser === true).catch((error) =>
         deps.log?.warn("missing Chrome notice failed", { machineId: machine.id, error: String(error) }),
       );
     }
@@ -1151,9 +1156,15 @@ export function createMachineHub(deps: MachineHubDeps) {
    * a computer each person has a seat with its own id, so anything else under the agent's id would put every member
    * in one home, and is refused. Also fills `agent.name` (protocol 9, for the machine's activity log) when a caller
    * left it out, and on what runs the agent's programs the agent's own line its commits end with (`coAuthors`,
-   * ADR 0156), unless the workspace turned it off.
+   * ADR 0156), unless the workspace turned it off. A seat of the right hand gets the folder it works in there
+   * (`seatFolder`, protocol 105).
    */
-  async function outgoing<R extends MachineRequest>(orgId: string | null, request: R, protocol: number): Promise<R> {
+  async function outgoing<R extends MachineRequest>(
+    orgId: string | null,
+    request: R,
+    protocol: number,
+    machineId: string | null,
+  ): Promise<R> {
     const scope = request.agent;
     if (!scope || !orgId) return request;
     // A read that fails sends nothing: who the id is must be known before it goes out. An id that is no row's
@@ -1162,7 +1173,11 @@ export function createMachineHub(deps: MachineHubDeps) {
     if (isRightHand(agent) && !isLockedTurn(request)) {
       throw new MachineRequestError("not_allowed", RIGHT_HAND_OWN_ID_MESSAGE);
     }
-    if (!agent) return request;
+    if (!agent) {
+      if (!machineId || protocol < RIGHT_HAND_FOLDER_PROTOCOL) return request;
+      const folder = await (await import("./right-hand-seats")).seatFolder(db, orgId, machineId, scope.id);
+      return folder ? { ...request, agent: { ...scope, ...folder } } : request;
+    }
     // A warm start carries what its turn will: the runner starts a new process for a turn whose agent differs.
     const brain = request.op === "brain.turn" || request.op === "brain.warm";
     const runs = brain || request.op === "exec" || request.op === "task.start";
@@ -1848,6 +1863,17 @@ export function createMachineHub(deps: MachineHubDeps) {
         await storeMachineToolchains({ db, pubsub }, conn.machineId, frame.toolchains).catch((error) =>
           deps.log?.warn("toolchains.changed failed", { machineId: conn.machineId, error: String(error) }),
         );
+      } else if (frame.type === "browser.changed") {
+        const machineId = conn.machineId;
+        try {
+          const before = await storeMachineBrowser({ db, pubsub }, machineId, frame.browser);
+          if (frame.browser.chromeMissing && !before?.chromeMissing) {
+            const row = await getMachineById(db, machineId);
+            if (row && !row.deletedAt) await chromeWentMissing(row, row.access?.tools.browser === true);
+          }
+        } catch (error) {
+          deps.log?.warn("browser.changed failed", { machineId, error: String(error) });
+        }
       } else if (frame.type === "permissions.changed") {
         await storeMachinePermissions({ db, pubsub }, conn.machineId, frame.permissions, frame.allowed).catch((error) =>
           deps.log?.warn("permissions.changed failed", { machineId: conn.machineId, error: String(error) }),
@@ -1899,7 +1925,7 @@ export function createMachineHub(deps: MachineHubDeps) {
             if (row) await assertNotPaused(db, row);
           }
         }
-        return callLocal(conn, await outgoing(conn.orgId, request, conn.protocol), options);
+        return callLocal(conn, await outgoing(conn.orgId, request, conn.protocol, conn.machineId), options);
       }
       const row = await getMachineById(db, machineId);
       if (!row || row.deletedAt) throw new MachineOfflineError(row?.name ?? "computer", row?.kind);
@@ -1914,7 +1940,7 @@ export function createMachineHub(deps: MachineHubDeps) {
         await assertCanWork(db, row.orgId, request.agent?.id);
         await assertNotPaused(db, row);
       }
-      const named = await outgoing(row.orgId, request, row.protocol);
+      const named = await outgoing(row.orgId, request, row.protocol, row.id);
       return callRemote({ ...row, connectedReplica: row.connectedReplica }, named, options);
     },
 

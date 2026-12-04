@@ -37,7 +37,6 @@ import { openPage } from "../ai/parts";
 import { confirmAction, Uploading } from "../settings/parts";
 import { AgentFace } from "../shared/Face";
 import { useColors, useDirectory, useMeId, useOwnsAgent } from "../shared/hooks";
-import { agentLook } from "../shared/logic";
 import { FocusLive, goBack, MentionCount, PushedHeader, UnreadDot } from "../shared/parts";
 import { usePersonPhoto } from "../shared/photo";
 import { useTasksUnreadMarks, useThreadMarks } from "../shared/queries";
@@ -52,6 +51,7 @@ import { AppIconPage, AppIconPicture, useAppIconName } from "./AppIconPage";
 import { ApprovalsPage } from "./ApprovalsPage";
 import { useAppIcon } from "./app-icon";
 import { ChatLookPage } from "./ChatLookPage";
+import { HomeLayoutPage } from "./HomeLayoutPage";
 import { offersReferrals, openIssuesWithMe, workspacesBeyond } from "./logic";
 import {
   ActivityPage,
@@ -137,6 +137,7 @@ const ME_PAGE_VIEWS = {
   "/me/notifications": () => <NotificationsPage />,
   "/me/approvals": () => <ApprovalsPage />,
   "/me/start": () => <StartPage />,
+  "/me/home-layout": () => <HomeLayoutPage />,
   "/me/activity": () => <ActivityPage />,
   "/me/chat-look": () => <ChatLookPage />,
   "/me/agent-style": () => <AgentStylePage />,
@@ -578,6 +579,15 @@ function MePage() {
                 onPress={() => open("/me/start")}
               />
             ) : null}
+            {/* What Conversas shows and in what order, kept on this phone (`useHomeLayout`). */}
+            <GroupedRow
+              key="homeLayout"
+              icon="filter"
+              label={t("mobile.homeLayout.title")}
+              {...lit("/me/home-layout")}
+              chevron
+              onPress={() => open("/me/home-layout")}
+            />
             {/* Likewise: a server from before the choice sends no `showActivity`. */}
             {org.org?.showActivity !== undefined ? (
               <GroupedRow
@@ -750,17 +760,16 @@ function HorizonTeam({ ids }: { ids: string[] }) {
   );
 }
 
-/** One of your agents: its face in its sky at 36, its name, what it does now (its orbit turning) or its role. */
+/** One of your agents: its face in its sky at 36 (in its aura at work), its name, what it does now or its role. */
 function AgentRow({ agentId, name, role }: { agentId: string; name: string; role: string | null | undefined }) {
-  const dir = useDirectory();
   const shown = usePresenceOf().agent(agentId);
-  const working = shown?.presence === "working" && shown.line ? shown.line.text : null;
-  const look = agentLook(dir.agentById.get(agentId));
+  const atWork = shown?.presence === "working";
+  const working = atWork && shown?.line ? shown.line.text : null;
   return (
     <GroupedRow
-      leading={<AgentFace agentId={agentId} size={36} />}
+      leading={<AgentFace agentId={agentId} size={36} mode={atWork ? "run" : "idle"} />}
       label={name}
-      {...(working ? { below: <RowWorkingLine color={look.color} text={working} /> } : role ? { sub: role } : {})}
+      {...(working ? { below: <RowWorkingLine text={working} /> } : role ? { sub: role } : {})}
       chevron
       onPress={() => pushScreen(`/agent/${agentId}`)}
     />
