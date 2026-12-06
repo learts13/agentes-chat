@@ -2,11 +2,9 @@ import type { Agent, Message } from "@agenteschat/client";
 import { keys, useSurfaceLinks } from "@agenteschat/client";
 import { APP_BRANDS } from "@agenteschat/client/lib/apps";
 import { seesDetails } from "@agenteschat/client/lib/audience";
-import { handOffOf, pairItemOf } from "@agenteschat/client/lib/consult-group";
 import { errorText } from "@agenteschat/client/lib/errors";
 import { formatTime, joinNames } from "@agenteschat/client/lib/format";
 import {
-  consultationOfNotice,
   joinLineOf,
   type NoticeView,
   noticeOf,
@@ -18,6 +16,7 @@ import {
 } from "@agenteschat/client/lib/notices";
 import type { RoutineReply } from "@agenteschat/client/lib/routines";
 import { surfaceViaName } from "@agenteschat/client/lib/surface-links";
+import { talkNoticeOf } from "@agenteschat/client/lib/talk-line";
 import type { AppVia, SurfaceVia } from "@agenteschat/client/lib/via";
 import { stopsMovedOn } from "@agenteschat/client/lib/work";
 import {
@@ -148,23 +147,11 @@ export function NoticeLine({ message }: { message: Message }) {
   // conversation hides it while the stopped reply is here: the reply's own pill says it (`Timeline`).
   const stopped = stoppedNoticeOf(message.meta);
   if (stopped) return <StoppedLine message={message} notice={stopped} />;
-  // Another agent's request in this agent's DM: its pair row, opening the exchange.
-  const handed = handOffOf(message.meta);
-  if (handed)
-    return (
-      <div data-message-id={message.id}>
-        <ConsultPairRow askerId={handed.askerId} items={[handed.item]} handed askedIn={handed.askedIn} />
-      </div>
-    );
-  // Another agent's answer with its consultation, its reply not here: the same pair row a reply has (who asked
-  // whom), never the text written for the asking agent; a click opens what they said.
-  const consulted = consultationOfNotice(message.meta);
-  if (consulted)
-    return (
-      <div data-message-id={message.id}>
-        <ConsultPairRow askerId={consulted.askerId} items={[pairItemOf(consulted.consultation)]} />
-      </div>
-    );
+  // Another agent's request in this agent's DM, or another agent's answer with its question, its reply not here: the
+  // one talk line ("Theo ⇄ Atlas"), never the text written for the agents; a click opens what they said.
+  const talk = talkNoticeOf(message.meta);
+  if (talk)
+    return <ConsultPairRow askerId={talk.askerId} items={[talk.item]} handed={talk.handed} messageId={message.id} />;
   const view = noticeView(message, {
     author: dir.authorName(message.author, message.meta),
     agentByHandle: (handle) => dir.agentByHandle.get(handle.toLowerCase())?.name ?? null,
@@ -504,9 +491,9 @@ export type MessageHeadOf =
 
 /**
  * The top of a message a routine left, as the phone draws it (its `RoutineHead`): the routine's tile (Routines' own
- * indigo, in the agents' dither), its name on one line and "Routine" under it ("Routine · See the report" when the run
- * left one), a chevron, then a hairline over the words. A reminder's opens the same way with the bell's red tile,
- * "Reminder" and whom it is for: its routine is named with its own words, which follow. A link stretched over the
+ * indigo, in the agents' dither) as tall as its name's line and beside it, "Routine" under the name ("Routine · See the
+ * report" when the run left one), then a hairline over the words. A reminder's opens the same way with the bell's red
+ * tile, "Reminder" and whom it is for: its routine is named with its own words, which follow. A link stretched over the
  * whole head opens the routine in its details; "See the report" unfolds the report.
  */
 export function MessageHead({ of }: { of: MessageHeadOf }) {
@@ -522,11 +509,11 @@ export function MessageHead({ of }: { of: MessageHeadOf }) {
   const report = routine ? of.report : null;
   const name = <span className="msg-head__name">{title}</span>;
   return (
-    <div className={cx("msg-head", id && "msg-head--opens")}>
+    <div className="msg-head">
       <RoleMark
         color={routine ? "indigo" : REMINDER_TILE}
         icon={routine ? "routines" : "bell"}
-        size={28}
+        size={20}
         className="msg-head__tile"
       />
       <span className="msg-head__words">
@@ -553,7 +540,6 @@ export function MessageHead({ of }: { of: MessageHeadOf }) {
           )}
         </span>
       </span>
-      {id && <Icon name="chevronRight" size={16} className="msg-head__chevron" />}
     </div>
   );
 }

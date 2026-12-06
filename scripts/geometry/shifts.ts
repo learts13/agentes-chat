@@ -467,8 +467,19 @@ interface Result {
   score: ReturnType<typeof scoreOf>;
 }
 
-/** The screens, at one size: a channel opened cold, its thread, a DM, and older messages loading. */
-async function screens(tab: Tab, size: (typeof SIZES)[number], app: string, ids: Awaited<ReturnType<typeof seed>>) {
+/**
+ * The screens, at one size: a channel opened cold, its thread, a DM, Equipe's Mudar IA opening and changing models,
+ * Add account opening from Settings › Usage, Settings › Voice and the microphone's first press, and older messages
+ * loading. With `drive`, only the Drive with its pictures' previews loading and one picture opened in its details, in a
+ * tab of their own: its pictures held in the tab would slow the long channel's scroll after them.
+ */
+async function screens(
+  tab: Tab,
+  size: (typeof SIZES)[number],
+  app: string,
+  ids: Awaited<ReturnType<typeof seed>>,
+  drive = false,
+) {
   const out: Result[] = [];
   const shots = flagValue("--shots");
   const filmed = flagValue("--frames");
@@ -485,6 +496,15 @@ async function screens(tab: Tab, size: (typeof SIZES)[number], app: string, ids:
     out.push({ size: size.name, screen, score });
     if (shot) await tab.shot(join(shot, `${size.name}-${screen}.png`));
   };
+  if (drive) {
+    await measure("drive", () => tab.navigate(`${app}/org/${ids.orgId}/drive`), shots);
+    await measure(
+      "drive-preview",
+      () => tab.navigate(`${app}/org/${ids.orgId}/drive?artifact=${ids.pictureId}`),
+      shots,
+    );
+    return out;
+  }
   const channel = `${app}/org/${ids.orgId}/c/${ids.channelId}`;
   await measure("channel", () => tab.navigate(channel), shots);
   await measure(
@@ -495,6 +515,56 @@ async function screens(tab: Tab, size: (typeof SIZES)[number], app: string, ids:
     shots,
   );
   await measure("dm", () => tab.navigate(`${app}/org/${ids.orgId}/dm/agent/${ids.ninaId}`), shots);
+  // Equipe › every agent picked › Mudar IA: the dialog opens on its preview, then the model goes Fable 5.2 → Haiku 5.5 →
+  // Automático. Account, Model and Effort keep their place and size, and nothing under them moves.
+  await tab.navigate(`${app}/org/${ids.orgId}/team`);
+  await tab.settle();
+  const press = async (selector: string, text?: string) => {
+    if (!(await tab.run<boolean>(`window.__shift.click(${JSON.stringify(selector)}, ${JSON.stringify(text ?? "")})`)))
+      throw new Error(`nothing to press at ${selector} ${text ?? ""}`);
+    await tab.settle();
+  };
+  await press(".team-table__pick [role=checkbox]");
+  await measure("change-ai", () => press(".ac-bulkbar__acts button"), shots);
+  // The seed's agents think on a key that isn't the workspace's default: the account is picked first.
+  await press(".ac-dialog [role=combobox]");
+  await press("[role=option]", "main");
+  await measure(
+    "change-ai-model",
+    async () => {
+      for (const model of ["Fable 5.2", "Haiku 5.5", "Autom"]) {
+        await press(".ac-dialog .aa-pair [role=combobox]");
+        await press("[role=option]", model);
+      }
+    },
+    shots,
+  );
+  await press(".ac-dialog .ac-close");
+  // Settings › Usage, its AI accounts, then Add account: Connect an AI opens on the tab Claude's gate decides (the
+  // seed's server has no computer: the key), never on the plan's first and then the key's.
+  await tab.navigate(`${app}/org/${ids.orgId}/settings/usage`);
+  await tab.settle();
+  await measure("connect-ai", () => press("button", "Adicionar conta"), shots);
+  if (!(await tab.run<boolean>("Boolean(document.querySelector('.ac-dialog'))")))
+    throw new Error("connect-ai: Add account opened no dialog");
+  await press(".ac-dialog .ac-close");
+  // What turns voice into text, for the server's owner (the seed's person, its first): Settings › Voice opened cold,
+  // then the microphone's first press, whose dialog opens with its choice whole.
+  await measure("voice-page", () => tab.navigate(`${app}/org/${ids.orgId}/settings/voice`), shots);
+  if (!(await tab.run<boolean>("Boolean(document.querySelector('.voice-setup'))")))
+    throw new Error("voice-page: no choice of what turns voice into text");
+  await tab.navigate(channel);
+  await tab.settle();
+  await measure(
+    "voice-dialog",
+    async () => {
+      if (!(await tab.run<boolean>("window.__shift.click('.ac-composer__mic')")))
+        throw new Error("voice-dialog: no microphone in the composer");
+    },
+    shots,
+  );
+  if (!(await tab.run<boolean>("Boolean(document.querySelector('.ac-dialog .voice-setup'))")))
+    throw new Error("voice-dialog: the microphone's first press opened no setup");
   // Older pages: back in the channel, a person wheels up to its top; the page comes later than the input's window.
   await tab.navigate(channel);
   await tab.settle();
@@ -610,6 +680,14 @@ async function main() {
           score = await scrolling(tab, "http://localhost:3999", ids);
         } finally {
           await tab.close();
+        }
+        if (!manualAnchor) {
+          const pictures = await openTab(browser, size, options);
+          try {
+            results.push(...(await screens(pictures, size, "http://localhost:3999", ids, true)));
+          } finally {
+            await pictures.close();
+          }
         }
         // Drawing an older page takes about half the frames the app's three screens ahead leave, and frames follow the
         // runner's CPU while the scroll goes a fixed 60 px a frame: on a busy shared runner the same commit waited at the

@@ -555,6 +555,7 @@ export const NO_AI_CODES: ReadonlySet<string> = new Set([
   "no_computer",
   "cli_missing",
   "not_logged_in",
+  "account_on_hold",
   "codex_missing",
   "cursor_missing",
   "opencode_missing",
@@ -627,7 +628,12 @@ export async function brainAccountFor(
   }
   const { machineAccounts } = schema;
   const [row] = await db
-    .select({ id: machineAccounts.id, status: machineAccounts.status, ...accountNameColumns })
+    .select({
+      id: machineAccounts.id,
+      status: machineAccounts.status,
+      hold: machineAccounts.providerHold,
+      ...accountNameColumns,
+    })
     .from(machineAccounts)
     .where(
       and(
@@ -643,6 +649,7 @@ export async function brainAccountFor(
     label: accountDisplayName(row),
     status: row.status === "active" ? "active" : "signed_out",
     ...(row.provider ? { provider: row.provider } : {}),
+    ...(row.hold ? { hold: row.hold.appealUrl ? { appealUrl: row.hold.appealUrl } : {} } : {}),
   };
 }
 
@@ -934,10 +941,11 @@ export async function resolveBrain(
   // The right hand's plan can't think now: another plan or the workspace's key thinks for it (ADR 0137 §7, amended
   // 2026-11-15). Not while its computer is coming back (`computerBackSoon` waits for it, as `agentAiState` says):
   // one in standby, which the run wakes, or one gone less than the outage grace (a server restart, its runner redialing).
-  const gone = status?.lastSeenAt ? Date.now() - Date.parse(status.lastSeenAt) : Number.POSITIVE_INFINITY;
   const backSoon =
     status?.standby ||
-    (unavailable?.code === "machine_offline" && gone < (await import("../machine-tasks")).TASK_OFFLINE_GRACE_MS);
+    (unavailable?.code === "machine_offline" &&
+      !!status &&
+      Date.now() < (await import("../machines")).reconnectEnds(status));
   // At its account's limit, the next account of the person it answers goes first (ADR 0041 §6, the executor's move):
   // nothing stands in while one has room.
   const movesOn =

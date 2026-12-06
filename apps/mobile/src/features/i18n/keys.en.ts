@@ -319,7 +319,7 @@ export const featureKeysEn = {
   },
   new: {
     title: "New",
-    chat: "Chat with…",
+    chat: "Chat with",
     name: "Name",
     channelFine: "For a team or a topic.",
     /** A personal workspace's (ADR 0159): the New sheet's row and the line under the name. */
@@ -670,7 +670,7 @@ export const featureKeysEn = {
       tonight: "Tonight",
       tomorrowMorning: "Tomorrow morning",
     },
-    custom: "Pick a time…",
+    custom: "Pick a time",
     tomorrow: "Tomorrow",
     todayAt: "Today, {{time}}",
     tomorrowAt: "Tomorrow, {{time}}",
@@ -1130,8 +1130,10 @@ export const featureKeysEn = {
     title: "Search",
     short: "Search",
     recent: "Recent",
-    placeholder: "Search chats, agents, messages",
+    placeholder: "Search people, agents, messages",
     actions: "Actions",
+    /** The workspace's people whose name or handle has the words; a tap opens the DM with them. */
+    people: "People",
     agents: "Agents",
     conversations: "Chats",
     messages: "Messages",
@@ -1465,6 +1467,12 @@ export const featureKeysEn = {
       open: "Open",
       /** A video this phone can't play, in the viewer: it can still be sent, shared or opened in the Drive. */
       cantPlay: "This video can't play on this phone.",
+      /** The timeline's value for the screen reader: where the video is, of its length ("0:42 of 1:30"). */
+      at: "{{time}} of {{length}}",
+      /** Said by the screen reader as the video starts, pauses or ends. */
+      playing: "Playing",
+      paused: "Paused",
+      ended: "Ended",
     },
     /**
      * A file's conversation (ADR 0208): what a touch held on a PDF's page does (the screen reader's hint), a PDF's
@@ -1503,7 +1511,7 @@ export const featureKeysEn = {
       canceled: "Canceled",
     },
     columnEmpty: "Nothing here for now.",
-    commentHere: "Comment…",
+    commentHere: "Comment",
     state: {
       running: "Working",
       waiting: "Waiting for you",
@@ -1690,7 +1698,7 @@ export const featureKeysEn = {
       /** Repetição's value for a rule only the written phrase says (every 2 weeks, several times a day…). */
       custom: "Your own way",
       /** The last choice under Repetição: the phrase field opens for anything the rows don't hold. */
-      write: "Write it your way…",
+      write: "Write it your way",
       day: "Day",
       /** A month's day in the Dia list ("Day 5"). */
       monthDay: "Day {{day}}",
@@ -3656,6 +3664,8 @@ export const featureKeysEn = {
     /** Only admins turn it on or off. */
     keyFallbackLocked: "Only an admin changes this.",
     limits: "Limits",
+    /** The account's row to its agents' parts of its windows (the usage account screen). */
+    usage: "Usage by agent",
     permissions: "Permissions",
     manage: "Manage",
     manageSub: "Rename, sign in again, remove",
@@ -3673,8 +3683,8 @@ export const featureKeysEn = {
       ownerOf: "Only {{name}}",
       admins: "You and admins",
       adminsOf: "{{name}} and admins",
-      roles: "Roles…",
-      people: "People…",
+      roles: "Roles",
+      people: "People",
       everyone: "Everyone",
       /** Atender todos's narrowest: only the owner of each agent on the account. */
       agentOwner: "Only the agent's owner",

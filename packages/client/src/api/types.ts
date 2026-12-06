@@ -301,6 +301,12 @@ export interface AuthConfig {
   desktopErrorReports?: ErrorReportsConfig | null;
   /** The same for the phone app; null or absent (a server from before it): nowhere. */
   mobileErrorReports?: ErrorReportsConfig | null;
+  /**
+   * The server collects product analytics (ADR 0274): the app runs its tracker (`@agenteschat/analytics`, through
+   * `account.track`) with these cookie names and domain, and shows the person's switch (`User.productAnalytics`). Null
+   * or absent: nothing goes, and the app shows neither.
+   */
+  productAnalytics?: { cookiePrefix: string; cookieDomain: string | null } | null;
   /** An outside chat surface is bridged (ADR 0187); whether I may link it is `surfaces.list().allowed`. */
   surface?: boolean;
   /** A computer's own install at an address only that computer opens: its invitation links work nowhere else. */
@@ -526,6 +532,11 @@ export interface User {
   localeAuto?: boolean;
   /** Their own area, asked once during the onboarding (`WORK_AREAS`), or `skipped`; null until asked. */
   workArea?: string | null;
+  /**
+   * The server sends product analytics about them where it has it (`AuthConfig.productAnalytics`): on until they turn
+   * it off. Absent (a server from before it): on.
+   */
+  productAnalytics?: boolean;
 }
 
 /** ADR 0056 §8: `hold` pauses the agents, `suspended` closes the workspace. */
@@ -2062,7 +2073,8 @@ export interface AiStatus {
       | "plan_not_shared"
       | "plans_not_yours"
       | "runner_outdated"
-      | "plan_tools";
+      | "plan_tools"
+      | "account_on_hold";
     /** Ready on an API key with Automático: the maker of the key it thinks with (`autoMakerOf`). */
     provider?: string;
     /** With `plans_not_yours`: whose the workspace's plans are (each serves only who connected it), and what ("Claude"). */
@@ -2088,6 +2100,8 @@ export interface AgentSignedOut {
   machineId: string;
   ownerUserId: string | null;
   via?: string;
+  /** Not signed out: its provider put it on hold (`account_on_hold`), with its appeal link when there is one. */
+  hold?: { appealUrl?: string };
 }
 
 export type RunStatus = "queued" | "running" | "waiting_approval" | "done" | "failed";
@@ -4014,8 +4028,11 @@ export const WORKSPACE_ACTION_IDS = [
   "set_computer_help",
   "set_approvals_level",
   "set_agent_approvals_level",
+  "approve_always",
   "invite_people",
   "remove_ai_key",
+  "track_kpi",
+  "stop_kpi",
 ] as const;
 
 /** What the change was made to (link it: issue → Issues, wiki_page → Wiki, routine → Rotinas…). */
@@ -4852,6 +4869,11 @@ export interface Issue {
   conversation?: IssueConversation | null;
   /** The issue this one is a sub-issue of. */
   parentIssueId?: string | null;
+  /**
+   * "Depois de": the task this one waits on; its first agent starts on its own when that one is done. `title` is null
+   * when that task reaches fewer people. Absent on an older server.
+   */
+  after?: { id: string; number: number; title: string | null; status: IssueStatus } | null;
   /** On the detail: its sub-issues. */
   subIssues?: { id: string; number: number; title: string; status: IssueStatus; assignees: Actor[] }[];
   createdAt: string;
@@ -4926,6 +4948,8 @@ export type IssuePatch = Partial<
   criteria?: { id?: string; text: string }[];
   /** Files to take off the task ("Anexos" ×): they stay in the Drive. */
   removeFiles?: string[];
+  /** "Depois de": the task this one waits on; null takes the order off. */
+  afterIssueId?: string | null;
 };
 
 /** A task's project as its card shows it: a name and one of the roles' colors. Archived: offered to no new task. */
@@ -7399,6 +7423,11 @@ export interface MachineAccount {
    * while signed in or not said; absent: an older server.
    */
   signedOut?: { at: string; httpStatus: number | null; said: string | null } | null;
+  /**
+   * Its provider put it on hold or restricted it: since when, and the provider's appeal link. No turn goes to it until
+   * someone tries it again. Null: not held; absent: an older server.
+   */
+  hold?: { at: string; appealUrl: string | null } | null;
   /** Whose it is (the person who signed it in); null: nobody's. */
   ownerId: string | null;
   ownerName: string | null;
@@ -7465,7 +7494,7 @@ export interface AiAccounts {
 /**
  * Who besides its owner holds one of an AI account's permissions: nobody (`owner`), administrators (`admins`), the
  * holders of some roles (`roles`), some people (`people`) or everyone. In the apps: Só você, Você e administradores,
- * Cargos…, Pessoas…, Todos.
+ * Cargos, Pessoas, Todos.
  */
 export type AccountAudienceMode = "owner" | "admins" | "roles" | "people" | "everyone";
 
@@ -7489,7 +7518,7 @@ export interface AccountPermissions {
 }
 
 /** Why the viewer's agents can't think with an account: dimmed in the picker with this reason. */
-export type AccountUseReason = "signed_out" | "owner_left" | "owner_only" | "not_allowed";
+export type AccountUseReason = "signed_out" | "held" | "owner_left" | "owner_only" | "not_allowed";
 
 /** What the viewer may do with an AI account. */
 export interface AccountRights {
@@ -9443,6 +9472,32 @@ export interface AgentUsageSource {
   budgetPercent?: number;
 }
 
+/** The measures of an agent's work its page and its owner's card compare with its usual (engine `agent-quality.ts`). */
+export const QUALITY_MEASURES = ["redo", "failed", "slow", "refused", "setbacks", "cost"] as const;
+export type QualityMeasure = (typeof QUALITY_MEASURES)[number];
+
+/**
+ * `GET …/agents/{id}/performance`: its last seven days against its usual of the four weeks before. Values are in each
+ * measure's unit: a count (redo, setbacks), a percent (failed, refused), seconds (slow), nano-dollars (cost, 0 and
+ * null for who may not see usage). Null: nothing to measure it by.
+ */
+export interface AgentPerformance {
+  week: {
+    runs: number;
+    failed: number;
+    replySeconds: number | null;
+    approvalsAsked: number;
+    approvalsRefused: number;
+    setbacks: number;
+    redoAsks: number;
+    costNanoUsd: number;
+    tasksClosed: number;
+  };
+  now: Record<QualityMeasure, number | null>;
+  usual: Record<QualityMeasure, number | null>;
+  flag: { measure: QualityMeasure; now: number; usual: number; fix: "instructions" | "settings" } | null;
+}
+
 /** `GET …/agents/{id}/usage`: an agent's month by account and day, and the account it thinks with now. */
 export interface AgentPlanUsage {
   month: string;
@@ -9693,8 +9748,11 @@ export interface DeviceAudience {
 }
 
 /** A device's state, worded by the apps. Reason codes: `PhoneReason` in the machine protocol, plus the server's own. */
-/** What we do to the workspace's own computer (ADR 0257): a move, a restart, an update, a disk conversion, host maintenance. */
-export type MaintenanceKind = "moving" | "restarting" | "updating" | "converting" | "host_maintenance";
+/**
+ * What we do to the workspace's own computer (ADR 0257): a move, a restart, an update, a disk conversion, host
+ * maintenance. Or `reconnecting`, any computer: it just dropped and comes back by itself.
+ */
+export type MaintenanceKind = "moving" | "restarting" | "updating" | "converting" | "host_maintenance" | "reconnecting";
 
 export interface ComputerMaintenance {
   /** A kind this app doesn't know yet reads as work being done on it. */
@@ -9725,7 +9783,10 @@ export type DeviceStatus =
   | { kind: "needs_you"; reason: string }
   | { kind: "preparing"; reason: string }
   | { kind: "paused"; until: string | null }
-  /** The workspace's own computer, away for what we do to it (`maintenance` says what; a move without it), since `since`. */
+  /**
+   * Away for what we do to the workspace's own computer, or any computer reconnecting (`maintenance` says which; a
+   * move without it), since `since`.
+   */
   | { kind: "moving"; since: string; maintenance?: ComputerMaintenance }
   /** `cause`: a computer's, as `Machine.offlineCause`; absent: unknown. `elsewhere`: as `Machine.movedAway`. */
   | { kind: "offline"; lastSeenAt: string | null; withHost?: boolean; cause?: MachineOfflineCause; elsewhere?: true }

@@ -13,7 +13,7 @@ import {
 } from "./brains/types";
 import type { ModelGateway } from "./gateway";
 import type { MachineStatus } from "./machine-hub";
-import { TASK_OFFLINE_GRACE_MS } from "./machine-tasks";
+import { reconnectEnds } from "./machines";
 import { missionTurnFor } from "./missions-engine";
 import {
   isRightHand,
@@ -60,6 +60,7 @@ export const NO_AI_REASONS = [
   "plans_not_yours",
   "runner_outdated",
   "plan_tools",
+  "account_on_hold",
 ] as const;
 export type NoAiReason = (typeof NO_AI_REASONS)[number];
 
@@ -93,7 +94,15 @@ export interface AgentAi {
    * computer and whose. `via`: the next account of the order that thinks for it meanwhile, by which it is ready; none
    * when it is pinned to its account or no other has room.
    */
-  signedOut?: { accountId: string; label: string; machineId: string; ownerUserId: string | null; via?: string };
+  signedOut?: {
+    accountId: string;
+    label: string;
+    machineId: string;
+    ownerUserId: string | null;
+    via?: string;
+    /** Not signed out: its provider put it on hold (`account_on_hold`), with the appeal link when there is one. */
+    hold?: { appealUrl?: string };
+  };
 }
 
 export interface AiStatusDeps {
@@ -123,9 +132,15 @@ export async function modelReady(deps: AiStatusDeps, agent: AiAgent): Promise<bo
   return deps.gateway.hasModelCredential({ ...agent, model });
 }
 
-/** The card's reason for an unavailable code in `NO_AI_CODES`. */
+/** The card's reason for an unavailable code in `NO_AI_CODES` (`account_on_hold`: its provider holds its account). */
 export const noAiReasonOf = (code: string): NoAiReason =>
-  code === "not_logged_in" ? "not_signed_in" : code === "no_computer" ? "no_computer" : "cli_missing";
+  code === "not_logged_in"
+    ? "not_signed_in"
+    : code === "account_on_hold"
+      ? "account_on_hold"
+      : code === "no_computer"
+        ? "no_computer"
+        : "cli_missing";
 
 /** `not_logged_in` with no account of the agent's: the computer's own sign-in of that CLI isn't there (`own`). */
 export const ownNotSignedIn = (code: string, kind: BrainKind, account: unknown): Pick<AgentAi, "own"> =>
@@ -185,7 +200,10 @@ export async function agentAiState(
     machineId && !deps.machines ? null : computerBrainUnavailable(kind, machineId, status, Date.now(), account);
   if (!unavailable) return READY;
   const signedOut =
-    unavailable.code === "not_logged_in" && account && machineId && isComputerBrain(kind)
+    (unavailable.code === "not_logged_in" || unavailable.code === "account_on_hold") &&
+    account &&
+    machineId &&
+    isComputerBrain(kind)
       ? await accountSignedOut(deps, agent, kind, machineId, account)
       : undefined;
   if (signedOut?.via) return { state: "ready", signedOut };
@@ -199,10 +217,12 @@ export async function agentAiState(
       }
     );
   // The right hand never waits for its plan (ADR 0137 §7): its background work has no AI while that plan can't think,
-  // unless its run waits for the computer first (`computerBackSoon`): one in standby, which it wakes, or one gone less
-  // than the outage grace (its runner dialing again). The codes left here are never `plan_hold` or `plan_unattended`.
-  const gone = status?.lastSeenAt ? Date.now() - Date.parse(status.lastSeenAt) : Number.POSITIVE_INFINITY;
-  const backSoon = status?.standby || (unavailable.code === "machine_offline" && gone < TASK_OFFLINE_GRACE_MS);
+  // unless its run waits for the computer first (`computerBackSoon`): one in standby, which it wakes, or one still
+  // reconnecting (`reconnectEnds`: its runner dialing again). The codes left here are never `plan_hold` or
+  // `plan_unattended`.
+  const backSoon =
+    status?.standby ||
+    (unavailable.code === "machine_offline" && status !== null && Date.now() < reconnectEnds(status));
   if (isRightHand(agent) && !backSoon) {
     const stood = await standIn(unavailable.code);
     if (stood) return stood;
@@ -226,7 +246,13 @@ async function accountSignedOut(
     .select({ ownerUserId: schema.machineAccounts.createdBy })
     .from(schema.machineAccounts)
     .where(and(eq(schema.machineAccounts.orgId, agent.orgId), eq(schema.machineAccounts.id, account.id)));
-  const out = { accountId: account.id, label: account.label, machineId, ownerUserId: row?.ownerUserId ?? null };
+  const out = {
+    accountId: account.id,
+    label: account.label,
+    machineId,
+    ownerUserId: row?.ownerUserId ?? null,
+    ...(account.hold ? { hold: account.hold } : {}),
+  };
   if (isRightHand(agent) || !agent.ownerUserId) return out;
   const next = await nextAccountPlan(
     { db: deps.db, ...(deps.machines ? { machines: deps.machines } : {}) },

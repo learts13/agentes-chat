@@ -312,11 +312,15 @@ fn build(app: &AppHandle, page: Option<Url>) -> Result<(), String> {
         // older apps don't take them), that it lists the other servers' workspaces (`workspaces`,
         // ADR 0154), that it takes the person's app icon (`appIcon`, ADR 0179) and how this computer draws
         // (`renderer`, and Linux's `system` facts: graphics.rs), and that this computer's settings are the app's own
-        // screens (`settings`, ADR 0265: the site lists them and asks for one with `this_mac` `settings`); nothing else.
+        // screens (`settings`, ADR 0265: the site lists them and asks for one with `this_mac` `settings`), and for its
+        // error reports the system's version (macOS: a web view's user agent says 10.15.7 on every one) and the
+        // chip the app runs on; nothing else.
         .initialization_script(format!(
-            "window.__agentesDesktop = Object.freeze({{ version: {version:?}, platform: {PLATFORM:?}, servers: true, files: true, connectorReturn: true, signedInLink: true, workspaces: true, appIcon: true, settings: 1, renderer: {renderer:?}, system: {system} }});",
+            "window.__agentesDesktop = Object.freeze({{ version: {version:?}, platform: {PLATFORM:?}, servers: true, files: true, connectorReturn: true, signedInLink: true, workspaces: true, appIcon: true, settings: 1, renderer: {renderer:?}, system: {system}, osVersion: {os_version}, arch: {arch:?} }});",
             renderer = crate::graphics::renderer(),
             system = serde_json::to_string(&crate::graphics::system()).unwrap_or_else(|_| "null".into()),
+            os_version = serde_json::to_string(&crate::prepare::system_version()).unwrap_or_else(|_| "null".into()),
+            arch = std::env::consts::ARCH,
         ))
         .on_navigation(move |url| match route_now(&on_nav, url) {
             Route::Stay => true,
@@ -986,7 +990,7 @@ pub fn focus_top(app: &AppHandle, only_if_key: bool) {
 /// (`badge`), the Go menu's organizations (`orgs`), a notification while the app is in the background (`notify`),
 /// System Settings on a permission it was refused
 /// (`privacy`) and the Local Network permission an Android phone over Wi-Fi needs (`localNetwork`), the first run to
-/// pick another server (`servers`: the sign-in page's way out, the same as Servers › Add a server…), the app's own speed numbers
+/// pick another server (`servers`: the sign-in page's way out, the same as Servers › Add a server), the app's own speed numbers
 /// for the site's report (`vitals`: its opening and its web view's memory) and, on the server here, signing its
 /// owner in (`signIn`: the app spends its owner key on a one-time sign-in, which the window trades itself) and the
 /// folder of its files (`files`: Storage's "Show the folder"). Rust checks
