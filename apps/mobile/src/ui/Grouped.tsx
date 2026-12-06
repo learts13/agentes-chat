@@ -1,12 +1,14 @@
 import { upperFirst } from "@agenteschat/client/lib/format";
 import {
   Children,
+  type ComponentRef,
   createContext,
   isValidElement,
   type ReactElement,
   type ReactNode,
   useContext,
   useLayoutEffect,
+  useRef,
   useState,
 } from "react";
 import {
@@ -18,6 +20,7 @@ import {
   View,
 } from "react-native";
 import Animated, { FadeIn, LayoutAnimationConfig } from "react-native-reanimated";
+import { BUTTON_SIZES, Button } from "./Button";
 import { CodeWords } from "./CodeWords";
 import { haptics } from "./haptics";
 import { Icon, type IconName } from "./Icon";
@@ -28,7 +31,7 @@ import { MEDIA_ROW } from "./media-row";
 import { PRESS_DELAY } from "./PressScale";
 import { cardEdge, withAlpha } from "./palette";
 import { CheckMark, Disclosure, MenuMark, RadioMark, ROW_MARK } from "./RowMarks";
-import { RowMenu, type RowMenuProps } from "./RowMenu";
+import { ROW_MENU_ROOM, RowMenu, type RowMenuProps } from "./RowMenu";
 import { RowPressable } from "./RowPressable";
 import { GROUPED_ROW, TOUCH } from "./rhythm";
 import { rippleOf } from "./ripple";
@@ -455,6 +458,16 @@ interface RowProps {
   accent?: boolean;
   /** The label in faint: something listed that won't count. */
   faint?: boolean;
+  /**
+   * The label in the color of the state it says (a computer's "Online" green, "Paused" amber, "Offline" in the quiet
+   * secondary label), as `valueTone` does for a value.
+   */
+  labelTone?: "ok" | "amber" | "quiet";
+  /**
+   * A word button at the row's end, before its marks (an agent's "View screen" on a computer's page): the kit's small
+   * secondary button, on the label's line. `said` names it for VoiceOver, which has it as one of the row's actions.
+   */
+  action?: { label: string; said?: string; onPress: () => void };
   disabled?: boolean;
   onPress?: () => void;
   /** An × at the row's end that takes it off the list; VoiceOver merges it into the row, so it is the row's action too. */
@@ -534,6 +547,8 @@ function Row({
   centered = false,
   accent = false,
   faint = false,
+  labelTone,
+  action,
   disabled = false,
   onPress,
   remove,
@@ -547,13 +562,38 @@ function Row({
 }: RowProps & { said?: string; labelAfter?: ReactNode }) {
   const { colors: c } = useTheme();
   const fontScale = useFontScale();
+  // iOS: the row keeps the "…"'s room in its line and the menu is drawn over that room from outside the row's press,
+  // where Android's "…" (an icon button of ours, which takes its own touch) stands in the line itself.
+  const menuOver = !ANDROID && Boolean(actions?.items.length);
+  const rowBox = useRef<ComponentRef<typeof View>>(null);
+  const menuRoom = useRef<ComponentRef<typeof View>>(null);
+  const [menuAt, setMenuAt] = useState<{ left: number; top: number } | null>(null);
+  const placeMenu = () => {
+    const box = rowBox.current;
+    if (!box) return;
+    menuRoom.current?.measureLayout(box, (left, top) =>
+      setMenuAt((was) => (was?.left === left && was.top === top ? was : { left, top })),
+    );
+  };
   // On a sheet (Android): the list lies flat there, and a row's icon is the list's plain one, not a tile.
   const onSheet = useContext(SheetInset) !== null;
   // A split's row opens its page beside the list: no chevron, it isn't a screen over this one (ADR 0212).
   const chevron = opensScreen && selected === undefined;
-  const tone = danger ? c.danger : accent ? c.agent : faint ? c.faint : c.ink;
   // A value's quiet color: the system's secondary label on iOS, the secondary ink on Android (Material's, at 4.5:1).
   const quiet = ANDROID ? c.muted : c.label2;
+  const tone = danger
+    ? c.danger
+    : accent
+      ? c.agent
+      : faint
+        ? c.faint
+        : labelTone === "ok"
+          ? c.ok
+          : labelTone === "amber"
+            ? c.amberInk
+            : labelTone === "quiet"
+              ? quiet
+              : c.ink;
   const valueColor = valueTone === "ok" ? c.ok : valueTone === "danger" ? c.danger : quiet;
   // Android: what the row is set to is its summary under the label (Material's supporting text, as a setting's), its
   // note after it on that line; a value drawn with a picture (`valueLeading`: a face, a count) stays with it at the end.
@@ -780,6 +820,23 @@ function Row({
           </Text>
         </View>
       ) : null}
+      {action ? (
+        // The small button's middle on the label's line, as the switch's: it overhangs the line into the row's padding.
+        <View
+          style={
+            line
+              ? {
+                  marginTop: line.middle - BUTTON_SIZES.sm.height / 2,
+                  marginBottom: line.height - line.middle - BUTTON_SIZES.sm.height / 2,
+                }
+              : null
+          }
+          importantForAccessibility="no-hide-descendants"
+          accessibilityElementsHidden
+        >
+          <Button variant="secondary" size="sm" label={action.label} onPress={action.onPress} disabled={disabled} />
+        </View>
+      ) : null}
       {/* iOS's marks at the end. Android's list has none: the value is the summary, a choice its radio, and a row that
           opens a screen says so by opening it. */}
       {menu && !ANDROID ? (
@@ -837,16 +894,22 @@ function Row({
         </View>
       ) : null}
       {actions?.items.length ? (
-        // The menu's own touch: its view takes the finger, so a tap on the "…" never presses the row as well; as the
-        // finger lands, what an action will need starts to load (`onOpen`). A row that is off takes no touch there.
-        <View
-          style={[styles.menu, ANDROID ? m3.menu : null, buttonOnLine]}
-          pointerEvents={disabled ? "none" : "auto"}
-          onStartShouldSetResponder={() => true}
-          {...(actions.onOpen ? { onTouchStart: actions.onOpen } : {})}
-        >
-          <RowMenu label={actions.label} items={actions.items} {...(actions.title ? { title: actions.title } : {})} />
-        </View>
+        menuOver ? (
+          // Only the "…"'s room: the menu is drawn over it from outside the row (below).
+          <View ref={menuRoom} onLayout={placeMenu} style={[styles.menu, buttonOnLine, ROW_MENU_ROOM]} />
+        ) : (
+          // The menu's own touch: its icon button takes the finger, so a tap on the "…" never presses the row as
+          // well; as the finger lands, what an action will need starts to load (`onOpen`). A row that is off takes no
+          // touch there.
+          <View
+            style={[styles.menu, m3.menu, buttonOnLine]}
+            pointerEvents={disabled ? "none" : "auto"}
+            onStartShouldSetResponder={() => true}
+            {...(actions.onOpen ? { onTouchStart: actions.onOpen } : {})}
+          >
+            <RowMenu label={actions.label} items={actions.items} {...(actions.title ? { title: actions.title } : {})} />
+          </View>
+        )
       ) : null}
       {/* After the row's own buttons: the mark says what a tap on the rest of the row opens. */}
       {more ? (
@@ -861,10 +924,11 @@ function Row({
   // VoiceOver reads the row as one: its ×, its buttons and its menu's actions are its actions.
   const a11y = [
     ...(remove ? [{ name: "delete", label: remove.label, run: remove.onPress }] : []),
+    ...(action && !disabled ? [{ name: "action", label: action.said ?? action.label, run: action.onPress }] : []),
     ...(buttons ?? []).filter((b) => !b.disabled).map((b) => ({ name: b.label, label: b.label, run: b.onPress })),
     ...(actions?.items ?? []).map((a) => ({ name: a.label, label: a.label, run: a.onPress })),
   ];
-  return (
+  const row = (
     <RowPressable
       onPress={press}
       {...(onLongPress ? { onLongPress } : {})}
@@ -944,6 +1008,27 @@ function Row({
         </>
       )}
     </RowPressable>
+  );
+  if (!menuOver || !actions) return row;
+  // iOS: the system's menu is a SwiftUI view, and inside the row's press a tap on the "…" also pressed the row (a
+  // person's conversation opened under the menu). Over the row, a sibling of its press, the touch is the menu's alone:
+  // nothing it lands on is inside the row. It stands where the row keeps its room (measured once laid out, hidden until
+  // then); VoiceOver has its actions as the row's own, so the "…" is not a second element to it. As the finger lands,
+  // what an action will need starts to load (`onOpen`); a row that is off takes no touch there.
+  return (
+    <View ref={rowBox} onLayout={placeMenu}>
+      {row}
+      <View
+        style={[styles.menuOver, menuAt ?? styles.menuUnplaced, disabled ? styles.off : null]}
+        pointerEvents={disabled || !menuAt ? "none" : "auto"}
+        onStartShouldSetResponder={() => true}
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+        {...(actions.onOpen ? { onTouchStart: actions.onOpen } : {})}
+      >
+        <RowMenu label={actions.label} items={actions.items} {...(actions.title ? { title: actions.title } : {})} />
+      </View>
+    </View>
   );
 }
 
@@ -1181,6 +1266,9 @@ const styles = StyleSheet.create({
   buttons: { flexDirection: "row", gap: 2, marginVertical: -GROUPED_ROW.padY + 3, marginRight: -13 },
   // The "…" button's 44 target: into the row's padding as a row button's is, so showing it moves no row.
   menu: { marginVertical: -GROUPED_ROW.padY + 3 },
+  // iOS: the "…" over its room in the row (`menuAt`), out of sight until the row is laid out.
+  menuOver: { position: "absolute" },
+  menuUnplaced: { left: 0, top: 0, opacity: 0 },
   // The three dots' box with nothing in it (`moreRoom`).
   moreRoom: { width: MORE_GLYPH, height: MORE_GLYPH },
   button: { width: TOUCH, height: TOUCH, borderRadius: TOUCH / 2, alignItems: "center", justifyContent: "center" },
