@@ -251,6 +251,24 @@ export const envVars = {
       "Maximum number of open connections per agentes.chat process, shared by its HTTP requests and its jobs (`OUTBOX_MAX_IN_FLIGHT`). Give it at least one per 4 job slots (12 for the default 48): below that the server warns as it starts. Keep it, times the number of processes, under the database's `max_connections`.",
     section: "Database",
   },
+  DATABASE_STATEMENT_TIMEOUT_MS: {
+    schema: z.coerce.number().int().min(0).default(60_000),
+    description:
+      "Longest a statement of the server's connections may run before Postgres cancels it with an error, so a stuck query gives its connection back instead of holding it. The few that may rightly take longer (deleting or resetting a workspace, deleting a channel or an account, one-off upgrades) lift it for themselves; migrations run on a connection of their own, without it. 0: no limit (the database's own setting).",
+    section: "Database",
+  },
+  DATABASE_LOCK_TIMEOUT_MS: {
+    schema: z.coerce.number().int().min(0).default(10_000),
+    description:
+      "Longest a statement of the server's connections waits for a lock (a row, a table, an advisory lock) before it fails, so requests piling up behind one held lock end instead of taking every connection. 0: no limit (the database's own setting).",
+    section: "Database",
+  },
+  DATABASE_IDLE_IN_TRANSACTION_TIMEOUT_MS: {
+    schema: z.coerce.number().int().min(0).default(60_000),
+    description:
+      "Longest one of the server's connections may sit idle inside an open transaction: Postgres then ends that session, releasing its locks. 0: no limit (the database's own setting).",
+    section: "Database",
+  },
   RUN_MIGRATIONS_ON_BOOT: {
     schema: z.stringbool().default(true),
     description:
@@ -1516,7 +1534,7 @@ export const envVars = {
   ANALYTICS_API_URL: {
     schema: z.url().optional(),
     description:
-      "Where product analytics goes: a collector this server forwards to, never the apps. It takes two things by `POST`: the apps' tracker calls at `<url>/t/<call>` (`e` a page or screen view, `ce` an event, `i` the signed-in person, `b` a view's duration, `h` a visit coming back; JSON bodies as `@agenteschat/analytics` defines them, forwarded at once as each app sends them to this server), and what happens inside the workspaces at `<url>` itself (a JSON batch in the Segment spec's shape, `{ batch: [...] }` of `identify` and `track` calls, from the job queue). Views are routes' templates (`/org/$orgId/c/$channelId`), events come from a closed list with ids, counts and choices, and a signed-in person is said by account id, e-mail and language; never a name or anything anyone writes. On by default for each person; the onboarding says so, and each person turns it off there or under Settings › Your account. Unset (default): nothing is sent, and the apps neither track nor show the switch.",
+      "Where product analytics goes: a collector this server forwards to, never the apps. It takes two things by `POST`: the apps' tracker calls at `<url>/t/<call>` (`e` a page or screen view, `ce` an event, `i` the signed-in person, `b` a view's duration, `h` a visit coming back; JSON bodies as `@agenteschat/analytics` defines them, forwarded at once as each app sends them to this server), and what happens inside the workspaces at `<url>` itself (a JSON batch in the Segment spec's shape, `{ batch: [...] }` of `identify` and `track` calls, and a `delete` for a person whose account is deleted, from the job queue). Views are routes' templates (`/org/$orgId/c/$channelId`), events come from a closed list with ids, counts and choices, and a signed-in person is said by account id, e-mail and language; never a name or anything anyone writes. On by default for each person; the onboarding says so, and each person turns it off there or under Settings › Your account. In the EEA, the UK and Switzerland, and wherever the country isn't known (it is read from Cloudflare's `CF-IPCountry`), it is off until the person allows it. Unset (default): nothing is sent, and the apps neither track nor show the switch.",
     section: "Product analytics",
   },
   ANALYTICS_API_KEY: {
