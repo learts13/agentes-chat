@@ -7,8 +7,10 @@ import { type LodiPrefs, lodiPrefsOf } from "../lib/right-hand-prefs";
 import { browserTimezone } from "../lib/routines";
 import { CLOUD_SERVER, withoutTrailingSlashes } from "../lib/server";
 import { fetchServerRelease } from "../lib/server-release";
+import type { SurfaceView, ViewBoard, ViewScreen, ViewTask } from "../lib/surface-view";
 import { type UnreadThreads, unreadThreadsOf } from "../lib/unread";
 import { createLiveApi } from "../live/api";
+import type { PluginCatalog, PluginInstall } from "../plugins/types";
 import { consultSeeds } from "../realtime/consults";
 import { steerStore } from "../realtime/steer";
 import type {
@@ -27,6 +29,7 @@ import type {
   AccountLoginStatus,
   AccountOrderGroup,
   AccountPermissions,
+  AccountReleaseResult,
   ActiveRun,
   Agent,
   AgentAccess,
@@ -271,11 +274,11 @@ import type {
   StorageMigration,
   StorageTestResult,
   SuggestedAi,
+  SupportChatIdentity,
   SurfaceLink,
   SurfaceLinkCode,
   SurfaceLinks,
   SurfaceNudge,
-  SurfacePage,
   TalkAsk,
   TaskManagerView,
   TaskOutput,
@@ -321,6 +324,8 @@ const filterQuery = (f: SearchFilterInput | undefined) =>
 
 const pageBody = (to: PageTarget) => (typeof to === "string" ? { url: to } : to);
 const org = (orgId: string) => `/api/app/organizations/${enc(orgId)}`;
+/** A view page's secret on its request: the page has no session cookie to send. */
+const viewSession = (session: string) => ({ headers: { authorization: `Bearer ${session}` } });
 /** `?others=1`: a list that also holds everyone else's personal connections (who manages connectors gets them). */
 const othersQuery = (options?: { others?: boolean }) => (options?.others ? "?others=1" : "");
 /** The most agents one `POST …/agent-setup` takes (the server's `SETUP_AGENTS_MAX`). */
@@ -591,6 +596,18 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
       stopHold: (orgId, agentId, holdId) =>
         request<void>(`${org(orgId)}/agents/${enc(agentId)}/holds/${enc(holdId)}`, { method: "DELETE" }),
     },
+    plugins: {
+      catalog: (orgId) => request<PluginCatalog>(`${org(orgId)}/plugins/catalog`),
+      list: async (orgId) => (await request<{ plugins: PluginInstall[] }>(`${org(orgId)}/plugins`)).plugins,
+      get: async (orgId, id) => (await request<{ plugin: PluginInstall }>(`${org(orgId)}/plugins/${enc(id)}`)).plugin,
+      install: async (orgId, input) =>
+        (await request<{ plugin: PluginInstall }>(`${org(orgId)}/plugins`, { json: input })).plugin,
+      restart: async (orgId, id, input = {}) =>
+        (await request<{ plugin: PluginInstall }>(`${org(orgId)}/plugins/${enc(id)}/restart`, { json: input })).plugin,
+      remove: (orgId, id) => request<void>(`${org(orgId)}/plugins/${enc(id)}`, { method: "DELETE" }),
+      finishXSignIn: async (orgId, search) =>
+        (await request<{ plugin: PluginInstall }>(`${org(orgId)}/plugins/x-api/return`, { json: { search } })).plugin,
+    },
     vault: {
       overview: (orgId) => request<VaultOverview>(`${org(orgId)}/vault`),
       item: (orgId, itemId) => request<VaultItemDetail>(`${org(orgId)}/vault/items/${enc(itemId)}`),
@@ -688,6 +705,7 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
       authConfig: () => request<AuthConfig>("/api/app/auth-config"),
       referralsLink: (returnTo) =>
         request<{ url: string; expiresAt: string }>("/api/app/referrals-link", { json: { returnTo } }),
+      supportChatIdentity: () => request<SupportChatIdentity>("/api/app/support-chat/identity"),
       signInOptions: (input, humanCheck) =>
         request<SignInOptions>("/api/app/sign-in-options", { json: input, headers: humanCheckHeaders(humanCheck) }),
       me: () => nullOn(401, () => request<Me>("/api/app/me")),
@@ -719,24 +737,34 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
       changeEmail: (input) => request<EmailChange>("/api/app/account/email", { json: input }),
       undoEmailChange: (token) => request<{ email: string }>("/api/app/email-undo", { json: { token } }),
     },
+    views: {
+      open: (token) => request<{ session: string; view: SurfaceView }>("/api/app/view/open", { json: { token } }),
+      me: (session) => request<SurfaceView>("/api/app/view/me", viewSession(session)),
+      board: (session) => request<ViewBoard>("/api/app/view/board", viewSession(session)),
+      task: (session, taskId) => request<ViewTask>(`/api/app/view/tasks/${enc(taskId)}`, viewSession(session)),
+      screen: (session) => request<ViewScreen>("/api/app/view/screen", viewSession(session)),
+      takeover: (session) =>
+        request<{ handoff: BrowserHandoff; view: SurfaceView }>("/api/app/view/screen/takeover", {
+          json: {},
+          ...viewSession(session),
+        }),
+      done: (session) =>
+        request<{ handoff: BrowserHandoff | null }>("/api/app/view/screen/done", { json: {}, ...viewSession(session) }),
+    },
     surfaces: {
       list: () => request<SurfaceLinks>("/api/app/me/surface-links"),
       mintCode: (orgId) => request<SurfaceLinkCode>(`${org(orgId)}/surface-link/code`, { json: {} }),
-      confirm: (linkId) => request<SurfaceLink>(`/api/app/me/surface-links/${enc(linkId)}/confirm`, { json: {} }),
+      confirm: (linkId, digits) =>
+        request<SurfaceLink>(`/api/app/me/surface-links/${enc(linkId)}/confirm`, { json: digits ? { digits } : {} }),
       remove: (linkId) => request<void>(`/api/app/me/surface-links/${enc(linkId)}`, { method: "DELETE" }),
+      setWorkspace: (linkId, orgId) =>
+        request<SurfaceLink>(`/api/app/me/surface-links/${enc(linkId)}/workspace`, { method: "PUT", json: { orgId } }),
       setNudge: (linkId, input) =>
         request<SurfaceNudge>(`/api/app/me/surface-links/${enc(linkId)}/nudge`, { method: "PATCH", json: input }),
-      setPin: (linkId, pin) =>
-        request<void>(`/api/app/me/surface-links/${enc(linkId)}/pin`, { method: "PUT", json: { pin } }),
       undo: (token) =>
         request<{ unlinked: boolean; surface: string; display: string | null }>("/api/app/surface-undo", {
           json: { token },
         }),
-      openPage: (token) => request<SurfacePage>("/api/app/surface-page/open", { json: { token } }),
-      decidePage: (token, decision, pin) =>
-        request<SurfacePage>("/api/app/surface-page/decide", { json: { token, decision, ...(pin ? { pin } : {}) } }),
-      emailPin: (token) => request<void>("/api/app/surface-page/pin-email", { json: { token } }),
-      pinFromEmail: (token, pin) => request<{ surface: string }>("/api/app/surface-pin", { json: { token, pin } }),
     },
     push: {
       webKey: async () =>
@@ -1134,10 +1162,10 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
             request<{ consultations: RunConsultation[] }>(`${org(orgId)}/channels/${enc(channelId)}/consultations`),
           )) ?? { consultations: [] }
         ).consultations,
-      consultation: (orgId, channelId, consultationId) =>
+      consultation: (orgId, channelId, consultationId, whole) =>
         nullOn(404, () =>
           request<ConsultationConversation>(
-            `${org(orgId)}/channels/${enc(channelId)}/consultations/${enc(consultationId)}`,
+            `${org(orgId)}/channels/${enc(channelId)}/consultations/${enc(consultationId)}${whole ? "?whole=1" : ""}`,
           ),
         ),
       usage: async (orgId) => {
@@ -1596,6 +1624,10 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
       takeBackPlan: (orgId, accountId, agentId) =>
         request<{ agentIds: string[] }>(`${org(orgId)}/ai-accounts/${enc(accountId)}/take-back`, {
           json: agentId ? { agentId } : {},
+        }),
+      releaseAccountAgents: (orgId, accountId, agentIds, preview) =>
+        request<{ results: AccountReleaseResult[] }>(`${org(orgId)}/ai-accounts/${enc(accountId)}/release`, {
+          json: { agentIds: [...agentIds], ...(preview ? { preview: true } : {}) },
         }),
       setAccountServes: (orgId, accountId, serves) =>
         request<{ serves: PlanServes; agentIds: string[] }>(`${org(orgId)}/ai-accounts/${enc(accountId)}/serves`, {

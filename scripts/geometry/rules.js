@@ -1375,7 +1375,11 @@
           const walker = document.createTreeWalker(row, NodeFilter.SHOW_TEXT);
           for (let n = walker.nextNode(); n; n = walker.nextNode())
             if (n.textContent.trim() && !glyph.contains(n) && seen(n.parentElement)) lines.push(...textRects(n));
-          if (lineCount(lines) === 1 && lines.some((t) => sameLine(t, box))) caps = capsAt(before);
+          if (lineCount(lines) === 1 && lines.some((t) => sameLine(t, box))) {
+            caps = capsAt(before, () => glyph.getBoundingClientRect());
+            // As for a lead: the probe moved the glyph, so this layout can't be measured this way.
+            if (caps && Math.abs(caps.beside.top - box.top) > 0.5) continue;
+          }
         }
         if (!caps) continue;
         const px = (box.top + box.bottom) / 2 - caps.mid;
@@ -2590,6 +2594,41 @@
       }
     },
     /**
+     * Words a background is clipped to (`background-clip: text`, a light running across them) are that box's own:
+     * WebKit (Safari, the Mac app's window) leaves out of the clip the words of a box inside it that it draws apart (an
+     * inline-block, or a box while it animates), and words with no colour of their own then show as a gap. The check
+     * runs with animations off, so it counts every box of its own in between (not inline, positioned, transformed,
+     * clipping or faded): stricter than WebKit, never looser. A name in a colour of its own is no such word.
+     */
+    textclip(out) {
+      for (const el of document.querySelectorAll("[class],[style]")) {
+        const s = style(el);
+        if (s.backgroundClip !== "text" && s.webkitBackgroundClip !== "text") continue;
+        if (!seen(el)) continue;
+        const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+        for (let t = walker.nextNode(); t; t = walker.nextNode()) {
+          const host = t.parentElement;
+          if (!host || host === el || !t.textContent.trim() || painted(style(host).color)) continue;
+          let apart = null;
+          for (let p = host; p && p !== el && !apart; p = p.parentElement) {
+            const ps = style(p);
+            if (
+              (ps.display !== "inline" && ps.display !== "contents") ||
+              ps.position !== "static" ||
+              ps.transform !== "none" ||
+              ps.overflowX !== "visible" ||
+              +ps.opacity < 1
+            )
+              apart = p;
+          }
+          if (apart) {
+            out.push({ rule: "textclip", node: el, el: sig(el), box: sig(apart), text: words(el) });
+            break;
+          }
+        }
+      }
+    },
+    /**
      * A row's hover plate (an absolute `::before` under it, as `.ac-optlinks--flat` and the sidebar draw theirs) stays
      * inside the row's own box, and 8 or more from a hairline above or below it: a plate past its row reads as the row
      * next to it, one on a divider as stuck to it.
@@ -2824,10 +2863,13 @@
     async load(html) {
       document.body.innerHTML = html;
       // The tests' DOM measures nothing, so a captured popover says it has no room (-24px) and its cap folds it to
-      // nothing: it gets the window's, as Radix gives a card on a side with the room.
+      // nothing: it gets the window's, as Radix gives a card on a side with the room. Its width as well: a card beside
+      // its button is held to the room on that side.
       for (const w of document.querySelectorAll("[data-radix-popper-content-wrapper]")) {
         if (parseFloat(w.style.getPropertyValue("--radix-popper-available-height")) <= 0)
           w.style.setProperty("--radix-popper-available-height", "calc(100vh - 24px)");
+        if (parseFloat(w.style.getPropertyValue("--radix-popper-available-width")) <= 0)
+          w.style.setProperty("--radix-popper-available-width", "calc(100vw - 24px)");
       }
       await document.fonts.ready;
     },

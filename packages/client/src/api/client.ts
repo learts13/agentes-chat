@@ -8,6 +8,7 @@ import type { OnboardingStepId } from "../lib/onboarding";
 import type { LegacyPrefsPatch, LodiPrefs, LodiPrefsPatch } from "../lib/right-hand-prefs";
 import type { Seat } from "../lib/seat";
 import type { ServerRelease } from "../lib/server-release";
+import type { SurfaceView, ViewBoard, ViewScreen, ViewTask } from "../lib/surface-view";
 import type { TeamWeekAct } from "../lib/team-week";
 import type { UnreadThreads } from "../lib/unread";
 import type { Wallpaper } from "../lib/wallpaper";
@@ -16,6 +17,7 @@ import type { WikiAccess } from "../lib/wiki";
 import type { WorkAreaAnswer } from "../lib/work-area";
 import type { LiveApi } from "../live/api";
 import type { LiveRefInput } from "../live/types";
+import type { PluginCatalog, PluginInstall, PluginInstallInput } from "../plugins/types";
 import type {
   SecretToVaultInput,
   VaultAccess,
@@ -41,6 +43,7 @@ import type {
   AccountLoginStatus,
   AccountOrderGroup,
   AccountPermissions,
+  AccountReleaseResult,
   ActiveRun,
   AdminAsk,
   Agent,
@@ -374,11 +377,11 @@ import type {
   StorageMigration,
   StorageTestResult,
   SuggestedAi,
+  SupportChatIdentity,
   SurfaceLink,
   SurfaceLinkCode,
   SurfaceLinks,
   SurfaceNudge,
-  SurfacePage,
   TalkAsk,
   TaskManagerView,
   TaskOutput,
@@ -526,6 +529,8 @@ export interface ApiClient {
      * opened from, where the service sends me back.
      */
     referralsLink(returnTo?: string): Promise<{ url: string; expiresAt: string }>;
+    /** Who I am to the support chat (`AuthConfig.supportChat`); `support_chat.off` 404 on a server without one. */
+    supportChatIdentity(): Promise<SupportChatIdentity>;
     /**
      * Whether the e-mail has an account and how it signs in (rate limited: `rate_limited` 429). `access`: the
      * early-access link's token, when the page has one. `humanCheck`: the bot check's token, when the server has one
@@ -597,6 +602,23 @@ export interface ApiClient {
      */
     undoEmailChange(token: string): Promise<{ email: string }>;
   };
+  /**
+   * A page opened from a link in an outside chat (ADR 0187 §12). No sign-in: `open` trades the link's token, once,
+   * for the `session` every other call carries. `view.gone` (404) once the link or the page ran out, or its person
+   * lost what it shows; `view.opened` (409) for a link traded before; `view.not_allowed` (403) for another view's read.
+   */
+  views: {
+    open(token: string): Promise<{ session: string; view: SurfaceView }>;
+    me(session: string): Promise<SurfaceView>;
+    board(session: string): Promise<ViewBoard>;
+    /** A task's page reads its own task; a board's page any task its person sees. */
+    task(session: string, taskId: string): Promise<ViewTask>;
+    screen(session: string): Promise<ViewScreen>;
+    /** Takes control of the screen, by the app's rule of who may: the page then closes sooner (`view`). */
+    takeover(session: string): Promise<{ handoff: BrowserHandoff; view: SurfaceView }>;
+    /** Hands the screen back; `handoff` null when the person held none. */
+    done(session: string): Promise<{ handoff: BrowserHandoff | null }>;
+  };
   /** Linking an outside chat surface to my account (ADR 0187). Per person, not per organization. */
   surfaces: {
     /** The surface, whether I may link it, and my links; the "off" shape when the server bridges none. */
@@ -606,31 +628,23 @@ export interface ApiClient {
      * or `forbidden` (403), `surface.no_assistant` (409), `rate_limited` (429).
      */
     mintCode(orgId: string): Promise<SurfaceLinkCode>;
-    /** The pending link's sender is me. `surface.link_gone` (404), `surface.taken` and the workspace's refusals (409). */
-    confirm(linkId: string): Promise<SurfaceLink>;
-    /** Cancels a pending link or unlinks an active one. `surface.link_gone` (404). */
+    /**
+     * The pending link's sender is me. An `asked` link takes `digits`, the two the surface's chat shows: wrong ones end
+     * the request (`surface.digits_wrong`, 403). `surface.link_gone` (404), `surface.accounts_full` (the sender is
+     * linked to as many accounts as it can be), `surface.digits_needed` and the workspace's refusals (409).
+     */
+    confirm(linkId: string, digits?: string): Promise<SurfaceLink>;
+    /** Cancels a pending link or unlinks an active one, mine only. `surface.link_gone` (404). */
     remove(linkId: string): Promise<void>;
+    /**
+     * The workspace my active link answers in: one of mine whose assistant may talk to me. The link stays as it is.
+     * `surface.link_gone` (404), `surface.not_allowed` (403), `surface.no_workspace` or `surface.no_assistant` (409).
+     */
+    setWorkspace(linkId: string, orgId: string): Promise<SurfaceLink>;
     /** My unread nudge on an active link. `surface.link_gone` (404). */
     setNudge(linkId: string, input: Partial<SurfaceNudge>): Promise<SurfaceNudge>;
-    /** Chooses my PIN (ADR 0226), replacing any. `surface.pin_shape` (400), `surface.link_gone` (404), `rate_limited`. */
-    setPin(linkId: string, pin: string): Promise<void>;
     /** "Not you? Unlink it" from the "linked" email: no session needed. `surface.undo_gone` (404), `rate_limited` (429). */
     undo(token: string): Promise<{ unlinked: boolean; surface: string; display: string | null }>;
-    /**
-     * A page the surface linked to (ADR 0226), no session needed: the first open binds it to this browser.
-     * `surface.page_gone` (404), `surface.page_elsewhere` (403), `rate_limited` (429).
-     */
-    openPage(token: string): Promise<SurfacePage>;
-    /**
-     * Approve (with the PIN; choosing it only where `pin.canChoose`) or refuse the page's action. `surface.pin_unset`
-     * (409), `surface.pin_wrong` (403, `left`), `surface.pin_locked` (429, `until`), `surface.pin_shape` (400), and
-     * `openPage`'s.
-     */
-    decidePage(token: string, decision: "approve" | "refuse", pin?: string): Promise<SurfacePage>;
-    /** Emails a link to choose the PIN. `surface.email_unverified` (403), `rate_limited` (429). */
-    emailPin(token: string): Promise<void>;
-    /** The emailed link chooses the PIN. `surface.pin_shape` (400), `surface.pin_reset_gone` (404). */
-    pinFromEmail(token: string, pin: string): Promise<{ surface: string }>;
   };
   /** Where my pushes go: phones (ADR 0035) and browsers (ADR 0071). Per person, not per organization. */
   push: {
@@ -1085,7 +1099,13 @@ export interface ApiClient {
     /** The questions agents asked other agents from a conversation, latest first; `[]` while the server lacks it. */
     consultations(orgId: string, channelId: string): Promise<RunConsultation[]>;
     /** One of those questions opened: what the two agents said for it (read only); `null` once it's gone. */
-    consultation(orgId: string, channelId: string, consultationId: string): Promise<ConsultationConversation | null>;
+    /** `whole`: with the other questions between the two agents asked from this conversation. */
+    consultation(
+      orgId: string,
+      channelId: string,
+      consultationId: string,
+      whole?: boolean,
+    ): Promise<ConsultationConversation | null>;
     /** This month's usage per agent; `null` without the `view_usage` permission. */
     usage(orgId: string): Promise<AgentUsage[] | null>;
   };
@@ -1524,6 +1544,16 @@ export interface ApiClient {
      * such agent.
      */
     takeBackPlan(orgId: string, accountId: string, agentId?: string): Promise<{ agentIds: string[] }>;
+    /**
+     * An account's "Agentes": takes these agents off it, each where it would go were the account removed (`preview`:
+     * where, nothing changed).
+     */
+    releaseAccountAgents(
+      orgId: string,
+      accountId: string,
+      agentIds: readonly string[],
+      preview?: boolean,
+    ): Promise<{ results: AccountReleaseResult[] }>;
     /** Who the viewer's plan thinks for (ADR 0059 §3): everyone in the workspace, or only them. */
     setAccountServes(
       orgId: string,
@@ -2542,6 +2572,26 @@ export interface ApiClient {
     setDefault(orgId: string, agentId: string, profileId: string | null): Promise<void>;
     /** "Pedir mais um perfil": the people who grant profiles hear of it. */
     request(orgId: string, agentId: string): Promise<void>;
+  };
+  /**
+   * Plugins (ADR 0280): programs set up on one agent's computer from the connector store. Installing and removing take
+   * managing the agent and the connectors. Optional so older fakes type-check (`createHttpApi` has it).
+   */
+  plugins?: {
+    catalog(orgId: string): Promise<PluginCatalog>;
+    /** Every agent's. */
+    list(orgId: string): Promise<PluginInstall[]>;
+    /** One install, as its flow polls it. */
+    get(orgId: string, id: string): Promise<PluginInstall>;
+    /** 409 `plugin.*` and 400 `plugin.field_*`/`plugin.file_*` are the flow's to say. */
+    install(orgId: string, input: PluginInstallInput): Promise<PluginInstall>;
+    restart(orgId: string, id: string, input?: { phone?: string }): Promise<PluginInstall>;
+    remove(orgId: string, id: string): Promise<void>;
+    /**
+     * The phone app finishes an X sign-in it opened: `search` is the query X's return brought to the app's link, as it
+     * came (`?state=…&code=…`). 409 `plugin.not_waiting` when none waits on it.
+     */
+    finishXSignIn(orgId: string, search: string): Promise<PluginInstall>;
   };
   /**
    * The Vault (ADR 0144): logins, keys and contacts agents use without seeing a password or a key. No answer carries

@@ -114,6 +114,12 @@ const AUTO_POSTS: Record<string, string> = {
   action_approvals: "your summary of approvals waiting on them",
   rule_spread: "a rule they gave one agent may hold for every agent, so you asked whether it should",
   rule_conflict: "agents' instructions disagree, so you asked which one holds",
+  // `tellSurfaceVoiceDropped`'s line. The server wrote it, so the right hand must not read it as a slip of its own.
+  surfaceVoiceDropped:
+    "an automatic notice that a voice note of theirs had no words that could be made out. Nothing went wrong on your side: never apologise for it or call it your mistake",
+  // `confirmLink`'s line to an account whose sender was linked to another account too.
+  surfaceShared:
+    "an automatic notice that the chat app they linked was linked to another agentes.chat account too. Their own link works as before, and they end it under Settings, Notifications if that wasn't them. You don't know which account it is",
   welcome_member: "your welcome when they joined",
   welcome_member_agent: "your welcome when they joined",
 };
