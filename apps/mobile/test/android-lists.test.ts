@@ -120,15 +120,16 @@ describe("Android's grouped lists are Material 3's lists", () => {
   });
 
   test("what a row is set to is its summary under the label, in the secondary ink, as a setting's", () => {
+    // A figure (a count, a share used) stays at the row's end, Material's trailing supporting text.
     expect(grouped).toContain(
-      'const summary = ANDROID && !valueLeading ? [value, valueNote].filter(Boolean).join(" · ") : "";',
+      'const summary = ANDROID && !valueLeading && !figure ? [value, valueNote].filter(Boolean).join(" · ") : "";',
     );
     expect(grouped).toMatch(
       /\{summary \? \(\s*<Text variant=\{SMALL_TEXT\.variant\} numberOfLines=\{1\} style=\{\{ color: valueColor \}\}>/,
     );
     expect(grouped).toContain("{summary ? null : valueLeading || valueNote ? (");
-    expect(grouped).toContain(
-      'const valueColor = valueTone === "ok" ? c.ok : valueTone === "danger" ? c.danger : quiet;',
+    expect(grouped).toMatch(
+      /const valueColor =\s+valueTone === "ok"\s+\? c\.ok\s+: valueTone === "danger"\s+\? c\.danger\s+: valueTone === "amber"\s+\? c\.amberInk\s+: valueTone === "ink"\s+\? c\.ink2\s+: quiet;/,
     );
     // The small line and the line of facts under it: 14/20 in the secondary ink (Material's supporting text), the
     // subhead's on a plain sheet (iOS) too.

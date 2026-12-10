@@ -426,8 +426,6 @@ export const featureKeysEn = {
     threadWith: "Thread with {{name}}",
     closedThreadWith: "Closed thread with {{name}}",
     missionWith: "Mission with {{name}}",
-    startedIn: "Started in #{{channel}}",
-    startedWith: "Started in the conversation with {{name}}",
     replies_one: "{{count}} reply",
     replies_other: "{{count}} replies",
     repliesWord_one: "reply",
@@ -679,6 +677,22 @@ export const featureKeysEn = {
     summaryHint: "What happened while you were away",
     remind: "Remind me later",
     remindHint: "An agent reminds you here",
+    /** The attachment panel's photos (iOS): the pill with nothing picked opens the whole library. */
+    allPhotos: "All photos",
+    /** The pill with photos picked. */
+    addPhotos_one: "Add {{count}} photo",
+    addPhotos_other: "Add {{count}} photos",
+    /** A cell of the photo grid, for a screen reader. */
+    photo: "Photo",
+    noPhotos: "No access to your photos. Allow it in the phone's Settings.",
+    photosEmpty: "No photos on this phone yet.",
+    /** The camera in the panel. */
+    shutter: "Take photo",
+    cameraOptions: "Camera options",
+    hideOptions: "Hide camera options",
+    flip: "Switch camera",
+    flashOn: "Turn flash on",
+    flashOff: "Turn flash off",
   },
   remind: {
     title: "Remind me",
@@ -900,7 +914,6 @@ export const featureKeysEn = {
     managerQuiet: "Nothing in progress",
     /** A row's state, as text in the state's color (amber only for what waits on the person). */
     state: {
-      waitsYou: "waiting for you",
       noAi: "No AI connected",
       connect: "Connect",
       archived: "Archived",
@@ -1223,7 +1236,7 @@ export const featureKeysEn = {
       usage: "costs, spend, plan, tokens, budget",
       connectors: "integrations, MCP, services",
       skills: "abilities",
-      vault: "passwords, keys, logins, secrets",
+      vault: "passwords, keys, logins, secrets, vault, cofre, senha",
       access: "permissions, agents' access",
       apps: "AI apps, MCP",
       computers: "devices, machines, computer, phone",
@@ -1253,12 +1266,13 @@ export const featureKeysEn = {
   },
   me: {
     title: "You",
+    /** Under the workspace's name, where its line starts. */
     role: {
-      owner: "owner",
-      member: "member",
+      owner: "Owner",
+      member: "Member",
       /** Under a personal workspace's name (ADR 0159): whose it is, never a role. */
-      ownerPersonal: "your personal workspace",
-      memberPersonal: "a personal workspace shared with you",
+      ownerPersonal: "Your personal workspace",
+      memberPersonal: "A personal workspace shared with you",
     },
     appearance: "Appearance",
     notifications: "Notifications",
@@ -1286,7 +1300,7 @@ export const featureKeysEn = {
     soundPixel: "Pixel",
     signOut: "Sign out",
     signOutConfirm: "Sign out of this account?",
-    signOutConfirmText: "To come back, sign in again with your e-mail.",
+    signOutConfirmText: "To come back, sign in again with your email.",
     deleteAccount: "Delete account",
     deleteAccountHint: "For good, with everything that is only yours",
     accountSub: "@{{handle}} · photo, name and account",
@@ -2115,8 +2129,6 @@ export const featureKeysEn = {
       page: "The browser's page. Tap to click.",
       graceF: "If you leave, {{name}} waits 2 min.",
       graceM: "If you leave, {{name}} waits 2 min.",
-      closedHelpF: "Logins stay saved for next time.",
-      closedHelpM: "Logins stay saved for next time.",
       stuckHelpF: "Try again restarts the browser. Logins stay saved.",
       stuckHelpM: "Try again restarts the browser. Logins stay saved.",
       key: {
@@ -2138,12 +2150,8 @@ export const featureKeysEn = {
         no_computerM: "{{name}} has no computer.",
         unavailableF: "{{name}}'s browser isn't available right now.",
         unavailableM: "{{name}}'s browser isn't available right now.",
-        endedF: "{{name}}'s browser closed.",
-        endedM: "{{name}}'s browser closed.",
         forbiddenF: "You can't see this browser.",
         forbiddenM: "You can't see this browser.",
-        closedF: "{{name}}'s browser is closed.",
-        closedM: "{{name}}'s browser is closed.",
         offlineCloudF: "{{name}}'s computer isn't answering right now.",
         offlineCloudM: "{{name}}'s computer isn't answering right now.",
         stuckF: "Couldn't open {{name}}'s browser.",
@@ -2473,12 +2481,6 @@ export const featureKeysEn = {
     mcps: "MCPs",
     mcpsNone: "MCP servers you connect by their address show up here.",
     addMcp: "Add MCP",
-    /** The amber line under the connected row: a service's tools wait on the person ("· <service>" follows). */
-    waitLine_one: "{{count}} tool needs you",
-    waitLine_other: "{{count}} tools need you",
-    /** Under "Tools" on a connection's screen, in amber. */
-    toolsWait_one: "{{count}} needs you",
-    toolsWait_other: "{{count}} need you",
     /** Under the account's address on a connection's screen. */
     connectedState: "Connected",
     connected: "Connected",
@@ -2575,11 +2577,16 @@ export const featureKeysEn = {
     },
     review: {
       stepAbout: "What it can do",
-      saving: "Saving…",
       saveFailed: "Couldn't save {{name}}'s tools. Try again.",
       refreshing: "Looking…",
       refreshFailed: "Couldn't look for the tools again. Try again.",
-      waiting: "An admin needs to review this server's tools before agents use them.",
+      /** The filter's first segment over a connection's tools: every tool. */
+      all: "All",
+      /** Under the tools when some are "New": what that means. */
+      newHelp: "New ones ask for approval until you choose.",
+      /** The value of "Server instructions" on Tools: whether agents get them. */
+      instructionsOn: "On",
+      instructionsOff: "Off",
     },
   },
   invite: {
@@ -2601,9 +2608,9 @@ export const featureKeysEn = {
       calledNoName: "This is {{org}}'s invitation.",
       approves: "Someone at {{org}} approves your joining.",
       youTitle: "Only you are missing.",
-      emailConfirmed: "E-mail confirmed",
+      emailConfirmed: "Email confirmed",
       stepOf: "{{n}} of {{total}} · {{name}}",
-      step: { email: "Your e-mail", code: "Code", you: "You" },
+      step: { email: "Your email", code: "Code", you: "You" },
       haveAccount: "I have an account",
       notePlaceholder: "Anything for whoever approves? Optional",
     },
@@ -2612,7 +2619,7 @@ export const featureKeysEn = {
       sharedBy: "{{name}} shared this link",
       waitLead: "You're in as soon as an admin approves. You can close the app: we'll let you know by email.",
       /** Waiting, said as it happens: open, the app lets you in by itself; closed, the e-mail does. */
-      waitLeadOpen: "With the app open, you're in by yourself once they approve. Closed, we'll tell you by e-mail.",
+      waitLeadOpen: "With the app open, you're in by yourself once they approve. Closed, we'll tell you by email.",
       passwordLead: "Your password, and you're in.",
     },
   },
@@ -2642,7 +2649,6 @@ export const featureKeysEn = {
     save: "Save and sign in",
     done: "Password changed.",
     expired: "This link expired",
-    expiredLead: "Password links last 1 hour.",
     toSignIn: "Go to sign in",
   },
   entering: {
@@ -2670,7 +2676,7 @@ export const featureKeysEn = {
     anotherPurpose: "What's the new workspace for?",
     anotherLead: "On agentes.chat. You stay in {{org}} and can switch any time.",
     /** The first run's name, suggested from a work address's domain. */
-    suggested: "From your {{domain}} e-mail, I suggested {{org}}.",
+    suggested: "From your {{domain}} email, I suggested {{org}}.",
     create: "Create",
     /** The onboarding's plan step on the phone, which can't take the plan: into the workspace, the team asleep. */
     enter: "Go to the workspace",
@@ -2707,12 +2713,20 @@ export const featureKeysEn = {
     question: "How will {{name}} think?",
     question_female: "How will {{name}} think?",
     questionAny: "How will the agents think?",
-    questionLead: "You can change it later, on the profile.",
     planRow: "My AI plan",
     planRowSub: "Signs in on the agent's computer, no key",
     keyRow: "A key",
     keyRowSub: "You pay per use, straight to the maker",
     stepOf: "{{step}} of {{total}}",
+    /** Under an agent's own sign-in's title: for whom, and where the account stays. */
+    forAgent: "{{name}} will think with it. The account stays on {{computer}}.",
+    forAgent_female: "{{name}} will think with it. The account stays on {{computer}}.",
+    /** Under an agent's API key's title. */
+    forAgentKey: "{{name}} will think with it. You pay for use, straight to the provider.",
+    forAgentKey_female: "{{name}} will think with it. You pay for use, straight to the provider.",
+    /** The key screen's one button: saves the key and puts the agent on it. */
+    useOn: "Use on {{name}}",
+    useOn_female: "Use on {{name}}",
   },
   crash: {
     text: "Try again to carry on.",
@@ -3243,11 +3257,6 @@ export const featureKeysEn = {
     },
     pinned: "Pinned to the top",
     unpinned: "Unpinned",
-    sizeHint: {
-      s: "Half a row on the phone, a quarter of the board on the web.",
-      m: "The whole row on the phone, half the board on the web.",
-      l: "The whole row, drawn big. Half the board and twice as tall on the web.",
-    },
     widget: {
       caresFor: "{{name}} looks after it",
       refreshing: "{{name}} is updating it.",
