@@ -419,6 +419,8 @@ import type {
   UndoAllResult,
   UnreadFile,
   UnreadTask,
+  UsageOverview,
+  UsageOverviewPeriod,
   UsageQueue,
   UsageReport,
   WaitingList,
@@ -908,6 +910,8 @@ export interface ApiClient {
     usageReport(orgId: string, since?: string): Promise<UsageReport>;
     /** Every plan account by computer and the API per agent, this month (ADR 0063). */
     planUsage(orgId: string): Promise<OrgPlanUsage>;
+    /** Configurações › IA e uso › Uso (ADR 0296): will the AI last until it renews, and a period's use. */
+    usageOverview(orgId: string, period?: UsageOverviewPeriod): Promise<UsageOverview>;
     /** Uso › Pessoas (ADR 0141): each person's use, their limit and what they do now (`view_usage`). */
     peopleUsage(orgId: string, period?: { since?: string; until?: string }): Promise<PeopleUsage>;
     /** Where the CSV of `peopleUsage` downloads from, one row per person per day. */
@@ -1916,6 +1920,13 @@ export interface ApiClient {
      * code), 403 `vault.team_needs_permission`. Optional so older fakes type-check.
      */
     saveToVault?(orgId: string, requestId: string, input: SecretToVaultInput): Promise<VaultItem>;
+    /** One of a request's `items`: kept in the Vault as the person's own, for the agent that asked, or skipped. */
+    answerItem?(
+      orgId: string,
+      requestId: string,
+      index: number,
+      input: { value: string; username?: string } | { skip: true },
+    ): Promise<SecretRequest>;
   };
   issues: {
     /** `projectId`: only that project's tasks, or `none` for the ones with no project. */

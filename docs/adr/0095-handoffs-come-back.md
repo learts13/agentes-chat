@@ -183,3 +183,48 @@ conversation, from its first message: the 5-minute exchanges above chained a who
 - **"See the whole conversation"** (`?whole=1`) adds the two agents' other questions asked from the same conversation,
   each read by the same rules, and stays on the one that was open. Never what they said for other conversations, and
   not from a hand-off's trace in the asked agent's DM.
+
+## Addendum (2026-12-10): a colleague at its plan's limit says so, and one out for days ends the ask at once
+
+A question to a colleague parked on its AI plan's limit read "espera uma resposta" for up to a day, and the colleague
+woke the next day to answer a question nobody needed anymore. A handed report showed twice in the two agents' talk.
+
+- **The wait says what holds it** (`consultationWait`): `plan` or `budget` for a run parked on its plan's limit or its
+  budget (`usageWaitSql`), with nobody to answer; behind its own long work (`work_queue`) it is in line (`queued`), not
+  waiting on an answer. An app asking about the task reads all of them as still running.
+- **The limit, amended** (2026-11-05 above). A hard limit (a plan's limit or a budget, not the pause near it) whose
+  known reset is more than `CONSULTATION_KNOWN_WAIT_MS` (24 hours) from the sweep ends the question or hand-off at once
+  (`stuckOn`, `waited_plan`): the asker hears when it lifts, and the parked run stops. The sweep looks at such a row
+  right away, not at its deadline, and reads the rows due first. A sooner reset is waited for, until the run's turn to
+  resume and 30 minutes, at least 2 hours from the wait's start, counted from the reset itself, so a run parked for
+  hours before it was asked isn't cut short: on a plan the asker shares, the asker's own runs are held by the same
+  limit, and the colleague answers at the reset with what it had. With no known reset a hard limit holds 2 hours; the
+  pause near the limit (`usage_pause`), one click from going on, up to a day.
+- **A handed report once.** The report and its copy home (`meta.handedReport`) carry the same run, so the talk's list
+  (`exchangeMessages`) drops the copy when the report itself is in it. The web dialog and the phone screen share it.
+
+## Addendum (2026-12-11): with no step, a talk goes on and the room still gets one agent
+
+With no step to read a message (no Jev, no small model, the plan step off, as on a new self-host signed in to AI plans
+only), a channel with two or more agents answered only a reply, the one agent, a follow-up of the person's own message
+and, since 2026-12-05, a lead someone had set. Anything else read "No agent will answer without an @", also right after
+the person had been talking with one of the agents.
+
+- **A talk goes on** (`routeMessage`, `rule:follow_up`): with no step set up, a person's message with words that names
+  no person, comes while people aren't talking among themselves and isn't for someone else goes to the agent they are
+  talking with, else, in a thread they started, to the last agent that spoke there (not in another person's thread).
+  "The agent that just spoke" is read in the message's own conversation only (a reply inside some thread doesn't take
+  a new room message), and only when it wasn't answering another person, as R3 trusts the author's own talk. A step
+  that tried and failed keeps R5's default pick.
+- **Past the month's platform AI nothing changes**: a workspace with Jev and no small model past its cap keeps the
+  2026-12-05 rules exactly (the talk goes on as before, only a set lead takes the room, else `platform_cap`).
+- **The room gets one agent**: what a person says to the room with no step goes to the channel's responsible agent,
+  else to its oldest agent, as a default pick it may pass on, under the hour's default cap. Not an ok, nor what names a
+  person or another agent, comes while people talk among themselves, or replies in another person's thread. An
+  integration app's post (ADR 0251) goes only to a lead set for the channel, never to the oldest agent, so an alerts
+  channel doesn't wake an agent on every post. This replaces the 2026-12-05 line "Without a lead, rules alone still
+  wake nobody".
+- **No lead is set for it.** The oldest agent is chosen when routing, only while no step can read the message, so a
+  workspace with Jev or a small model routes as before, and nothing a lead carries (its turn on the room's picks,
+  `channel.lead_turn` after other agents' work, team-watch's notices of unanswered room messages) reaches a channel
+  nobody gave a lead. To keep an agent from answering the room, set it to answer only when mentioned.

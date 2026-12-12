@@ -20,7 +20,7 @@ import {
   useSkills,
 } from "@agenteschat/client";
 import { type Level, saveLevels } from "@agenteschat/client/lib/access-levels";
-import { draftLevels, draftMailLevels, suggestedAiText } from "@agenteschat/client/lib/action-cards";
+import { draftLevels, draftMailLevels, proposedAudience, suggestedAiText } from "@agenteschat/client/lib/action-cards";
 import { newAgentStart, newAgentStartText } from "@agenteschat/client/lib/agent-setup";
 import { aiChoiceRows } from "@agenteschat/client/lib/ai-choice";
 import {
@@ -35,6 +35,7 @@ import { defaultPolicy, toMailLevel } from "@agenteschat/client/lib/mail";
 import {
   type CardLevel,
   cardLevelFor,
+  NAMED_CREATE,
   PERSONAL_STARTERS,
   presetChannels,
   ROLE_DEFAULTS,
@@ -657,7 +658,11 @@ function CardBody({ d }: { d: NewAgentDraft }) {
     });
 
   const ready = cardReady({ pick, name, handle, what, instructions });
-  const createLabel = name.trim() ? t("newAgentCard.create", { name: name.trim() }) : t("newAgentCard.createBlank");
+  const createName = name.trim();
+  const createLabel =
+    createName && createName.length <= NAMED_CREATE
+      ? t("newAgentCard.create", { name: createName })
+      : t("newAgentCard.createBlank");
   const howLabel = name.trim() ? t("newAgentCard.how", g) : t("newAgentCard.howBlank");
 
   const refuse = () => {
@@ -700,9 +705,10 @@ function CardBody({ d }: { d: NewAgentDraft }) {
           apps: setupApps,
         },
         ownerUserId: meId ?? null,
-        // A personal workspace's new agent answers its owner only (ADR 0159 §3a): someone who joins later is not
-        // answered by every agent made while the person was alone.
-        audience: { mode: personal ? "owner" : "everyone", userIds: [] },
+        // Who its proposal said may talk to it, from its first moment; else a personal workspace's new agent answers
+        // its owner only (ADR 0159 §3a): someone who joins later is not answered by every agent made while the person
+        // was alone.
+        audience: proposedAudience(from?.params.draft) ?? { mode: personal ? "owner" : "everyone", userIds: [] },
         credentialId: thinks.credentialId,
         monthlyBudgetUsd: null,
         appearance: look,

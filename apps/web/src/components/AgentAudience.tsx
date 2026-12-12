@@ -40,7 +40,7 @@ import { useDirectory } from "@/hooks/useDirectory";
 import { RoleChecklist } from "./roles/RoleChecklist";
 
 /** A picture per choice: the whole workspace, the people you pick, only the person responsible. */
-const AUDIENCE_ICON: Record<AudienceMode, IconName> = {
+export const AUDIENCE_ICON: Record<AudienceMode, IconName> = {
   everyone: "audienceEveryone",
   people: "audiencePeople",
   owner: "audienceOwner",
@@ -286,7 +286,8 @@ export function EditorsChoice({
           everyRole
         />
       )}
-      <span className="small muted">{t("editors.note", g)}</span>
+      {/* What editing covers: a dialog says it under the choice; the Settings card has it behind its title's ⓘ. */}
+      {layout === "rows" && <span className="small muted">{t("editors.note", g)}</span>}
     </div>
   );
 }

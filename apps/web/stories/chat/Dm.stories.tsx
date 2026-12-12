@@ -1,9 +1,10 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect } from "storybook/test";
-import { LODI_ID, seedDm, withRightHand } from "../../test/fake-api";
+import { expect, userEvent, within } from "storybook/test";
+import { fakeAgentBrain, LODI_ID, seedDm, withRightHand } from "../../test/fake-api";
+import { account, withAccounts } from "../ai-accounts/shared";
 import { ADA_ID, ATLAS_ID, ORG_ID, screen } from "../app";
 import { withoutAi } from "../onboarding/setup";
-import { onPage } from "../plays";
+import { dialogOpen, onPage } from "../plays";
 
 const meta = {
   title: "Web/Chat/Direct messages",
@@ -43,6 +44,32 @@ export const WithAgentNoAi: StoryObj = screen(`/org/${ORG_ID}/dm/agent/${ATLAS_I
   },
 });
 
+/**
+ * The agent waits for its plan: under its name in Details, its own line leads with the pause mark, in its role's place.
+ * A phone opens Details over the conversation.
+ */
+export const WithAgentWaitingForPlan: StoryObj = screen(`/org/${ORG_ID}/dm/agent/${ATLAS_ID}`, {
+  state: (s) => {
+    seedDm(s, { type: "agent", id: ATLAS_ID }, { ago: 12, body: "The nightly backup finished without errors." });
+    s.agentStatuses = [
+      {
+        agentId: ATLAS_ID,
+        presence: "online",
+        status: { by: "auto", text: null, kind: "waiting_plan", subject: null, emoji: null, until: null },
+        activeAt: null,
+      },
+    ];
+    return s;
+  },
+  play: async () => {
+    if (!matchMedia("(min-width: 1100px)").matches) {
+      const [details] = await within(document.body).findAllByRole("button", { name: "Details" }, { timeout: 5000 });
+      await userEvent.click(details as HTMLElement);
+    }
+    await expect(await onPage(".dm-side__head .status-line__icon")).toBeVisible();
+  },
+});
+
 /** A direct message nobody has written in yet. */
 export const WithAgentEmpty: StoryObj = screen(`/org/${ORG_ID}/dm/agent/${ADA_ID}`);
 
@@ -70,6 +97,48 @@ export const RightHandWithHistory: StoryObj = screen(`/org/${ORG_ID}/dm/agent/${
     return s;
   },
 });
+
+/** The viewer chose a model on OpenCode for their conversation with Lodi. */
+const personalModel = (open: boolean) =>
+  screen(`/org/${ORG_ID}/dm/agent/${LODI_ID}`, {
+    state: (s) => withRightHand(s),
+    prepare: (api) => {
+      const plan = account("work", { kind: "opencode", provider: "zen", label: "OpenCode", email: null, plan: null });
+      const model = "opencode-go/claude-haiku-5-5";
+      withAccounts([plan])(api);
+      api.agents.brain = async () =>
+        fakeAgentBrain(LODI_ID, {
+          scope: "mine",
+          brain: plan.kind,
+          account: plan.id,
+          accounts: [plan],
+          model,
+          effectiveModel: model,
+        });
+    },
+    play: async () => {
+      const button = await onPage(".channel__header .channel__brain");
+      await expect(button).toHaveTextContent("Claude Haiku 5.5");
+      if (open) {
+        await userEvent.click(button);
+        await dialogOpen();
+        await expect(await onPage(".aa-pair")).toBeVisible();
+      }
+    },
+  });
+
+export const RightHandModel: StoryObj = { ...personalModel(false), tags: ["narrow", "mid-width"] };
+export const RightHandModelPicker: StoryObj = {
+  ...personalModel(true),
+  parameters: {
+    layout: "fullscreen",
+    covers: {
+      route: "/org/$orgId/dm/agent/$agentId",
+      files: ["components/RightHandSettings.tsx", "components/ai/AiChoiceDialog.tsx"],
+    },
+  },
+  tags: ["narrow", "long-text"],
+};
 
 export const WithPerson: StoryObj = {
   ...screen(`/org/${ORG_ID}/dm/person/u-joao`, {

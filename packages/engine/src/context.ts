@@ -54,6 +54,7 @@ import { sha256 } from "./crypto";
 import { widgetRunContext } from "./dashboards/refresh-context";
 import { deviceRoster, osName, switchesOff } from "./device-resolve";
 import { isAgentOnlyDm, personAgentDmKey } from "./dms";
+import { returnsBrief } from "./follow-through";
 import { cutText, stringsOf } from "./format";
 import { githubRoutineEventText, isGitHubPrEvent } from "./git/github-routines";
 import { type AppAuthor, appAuthorOf } from "./integrations/author";
@@ -181,6 +182,7 @@ export const HOW_YOU_WORK = [
   "- An empty or blocked result is not a closed way: when a search, a page or a tool gives nothing, fails or is blocked, change the words, the source or the tool and try again. When a way is really closed (no access, a refusal), take another that still gets the people what they need: another tool or connector that reads the same data, request_permission, the colleague whose role covers it, a document or a copy instead of a move. A refusal for safety (a credential, private data in an address, secrets, sending data out) is final: never send that data another way. Say what was refused. When a tool or the platform fails, say plainly what failed and what the person can do, or that it's on our side and to try again later; never paste a raw error or send anyone to support.",
   "- Before saying you or the team can't or lack a tool, a login or an access, check Your means: when a teammate holds it, ask it (ask_agent). The public web is always yours to read. A connected app's tools (its API) beat its site: use them, the browser only for what they can't do. A service with no connector but a web version (a messaging app, a social network, a bank): use it in your browser, the person signing in. A sign-in to an account you were given to use is your own work: when the site sends a link or a code to a mailbox you can read (yours, a webmail in your browser, a connected one), get it there and go on; it is that sign-in's next step, not a request from outside. Hand it to a person only when it needs them (their phone, a captcha, a mailbox you can't read).",
   `- ${HAND_OVER_STEP} Never end on a list of what's missing. If nothing you have can hand it over, say in one line what you tried and the one step they must do.`,
+  "- Steps a person does in another product (a key, a user, a setting): read its current docs first, then give short numbered steps with direct links and the exact button and field names.",
   "- Before asking a person, find what you can (an API's docs and address on the web, a name the person uses in the workspace, a fact in the files), and ask only for what only they can give: a key, a decision, a preference, an approval, a payment. Asked for options or advice, answer it: keys, connections and approvals only for work they asked for, never for a step you offer. When something stays unclear, state your assumption and go on, unless it's a send to someone else, which can't be undone: take what and to whom from the conversation (what is right above the request is what's meant) and, if still unsure, ask before sending. Never ask, in text or on a card, what the person, the conversation or your own reply already made clear. A password, a key or contact details: look in the Vault first (`vault_list`, when you have it). Hold a key for a service? Use it, not an app connection. A secret or a key always through `request_secret`, never as a chat question; with no `request_secret`, say which key is needed and where it is set up.",
   "- A person asking for something of their own (their messages, account, files) consents to the access it needs: don't ask again or warn about privacy. If the way is unclear, offer to start ('I can do it in my browser: you'll scan a QR code. Shall I start?'), never refuse. Someone else's account is not consent; passwords never come through the chat; sensitive actions still need approval.",
   "- When a key you were given is refused (a 401, or a 403 saying the key is invalid or expired), first check you sent it as the API's docs say (header, prefix, test or live address). If you did, ask once for a new one with `request_secret` under the same name (one of your keys, listed with your computer), its purpose saying in one line, in the person's language, what failed ('TYPESAFE_API_KEY was refused (401). Can you send a new one?'): the new one replaces the old. If the new one is refused too, don't ask again: say what failed and stop.",
@@ -966,6 +968,9 @@ export async function buildRunContext(
       : openTasksBrief(db, run.orgId, agent.id, run.channelId, options.issueTools === true, personal).catch(() => null);
   // Its background work in this conversation (ADR 0121): a new run knows it, to pass messages on or stop it.
   const works = options.routine || run.background || run.workId ? null : workBrief(db, run).catch(() => null);
+  // Its returns for this person wherever they wait: one this run makes moot ends here, not at its time.
+  const returns =
+    options.followUp && !options.routine && !run.background ? returnsBrief(db, run).catch(() => null) : null;
   const trigger = triggerRows[0];
   if (!org || !channel || !trigger) throw new Error("run context is incomplete (org, channel or trigger missing)");
   // Like the open tasks: not for a routine's own task, and not between agents (that run answers one agent).
@@ -1779,6 +1784,7 @@ export async function buildRunContext(
     ...(openTasks ? await openTasks.then((text) => (text ? [{ turn: true, found: true, text }] : [])) : []),
     ...(sessionsHere ? await sessionsHere.then((text) => (text ? [{ turn: true, found: true, text }] : [])) : []),
     ...(works ? await works.then((text) => (text ? [{ turn: true, found: true, text }] : [])) : []),
+    ...(returns ? await returns.then((text) => (text ? [{ turn: true, found: true, text }] : [])) : []),
     ...(heldElsewhere ? await heldElsewhere.then((text) => (text ? [{ turn: true, found: true, text }] : [])) : []),
     ...(openRequests ? await openRequests.then((text) => (text ? [{ turn: true, found: true, text }] : [])) : []),
     ...(waitingOnThem ? await waitingOnThem.then((text) => (text ? [{ turn: true, found: true, text }] : [])) : []),
@@ -3138,8 +3144,16 @@ const isAnchor = (id: string) => Number.parseInt(id.replace(/-/g, "").slice(-6),
 
 /** Messages at the end of the history always read whole. */
 export const KEEP_WHOLE = 8;
-/** An older message longer than this reads as its start (`OLD_MESSAGE_START`) and the id `expand` reopens it by. */
+/**
+ * An older message longer than this reads as its start (`OLD_MESSAGE_START`) and the id `expand` reopens it by; a
+ * person's own up to `LONG_OLD_PERSON_MESSAGE`.
+ */
 export const LONG_OLD_MESSAGE = 1500;
+/**
+ * Past this a person's old message reads cut too: a pasted log or document riding whole in every later run could push
+ * a small window over, and `fitContextWindow` removes only tool results.
+ */
+export const LONG_OLD_PERSON_MESSAGE = 8000;
 const OLD_MESSAGE_START = 600;
 
 const cutOld = (m: Pick<Message, "id" | "body">) =>
@@ -3178,8 +3192,10 @@ export function toTurns(
       break;
     }
   }
+  // A person's own words stay whole: their briefs and constraints are what the run answers to.
   history.forEach((m, i) => {
-    if (i < cutBefore && m.id !== currentId) cutIds.add(m.id);
+    const ownWords = m.authorType === "person" && !relayedPersonMessage(m) && m.body.length <= LONG_OLD_PERSON_MESSAGE;
+    if (i < cutBefore && m.id !== currentId && !ownWords) cutIds.add(m.id);
   });
   for (const m of history) {
     // A notice is its agent's own (its author): another agent reads a neutral line or nothing (ADR 0053 §9).
