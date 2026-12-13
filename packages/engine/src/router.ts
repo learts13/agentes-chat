@@ -1022,6 +1022,11 @@ export async function routeMessage(
           then 'app:' || (${messages.meta} -> 'app' ->> 'id') else ${messages.authorUserId} end`,
         mentionedAgentIds: messages.mentionedAgentIds,
         mentionedUserIds: messages.mentionedUserIds,
+        // An agent's message: the person whose message started the run that wrote it.
+        requesterId: sql<string | null>`case when ${messages.agentRunId} is not null then (
+          select tm.author_user_id from ${agentRuns} r join ${messages} tm
+            on tm.org_id = r.org_id and tm.id = r.trigger_message_id
+          where r.org_id = ${messages.orgId} and r.id = ${messages.agentRunId}) end`,
         routable,
         // Whom the router sent it to (null: it never decided on it), and whether a run it started is still at work.
         routedTo: routingDecisions.selectedAgentIds,
@@ -1184,16 +1189,16 @@ export async function routeMessage(
     !history.some((m) => m.authorAgentId && m.authorAgentId !== root.authorAgentId)
       ? root.authorAgentId
       : null;
-  // An agent's question to this person (its latest message in this conversation mentions them and asks something),
-  // recent, with nobody else speaking since: what they write next answers it, so it goes to that agent like a reply,
-  // whatever the scores. A short "pode sim" reads like an ok and would reach nobody.
+  // An agent's question to this person (its latest message in this conversation mentions them, or answers their own
+  // request, and asks something), recent, with nobody else speaking since: what they write next answers it, so it goes
+  // to that agent like a reply, whatever the scores. A short "pode sim" reads like an ok and would reach nobody.
   const conversation = [...history.filter((m) => m.threadId === message.threadId), ...(root ? [root] : [])];
   const lastOther = byAgent ? undefined : conversation.find((m) => m.authorUserId !== message.authorUserId);
   const askedAgentId =
     lastOther?.authorAgentId &&
     candidateIds.has(lastOther.authorAgentId) &&
     message.authorUserId &&
-    lastOther.mentionedUserIds.includes(message.authorUserId) &&
+    (lastOther.mentionedUserIds.includes(message.authorUserId) || lastOther.requesterId === message.authorUserId) &&
     hasQuestionMark(lastOther.body) &&
     message.createdAt.getTime() - lastOther.createdAt.getTime() <= ASKED_REPLY_WINDOW_MS
       ? lastOther.authorAgentId
@@ -1249,12 +1254,8 @@ export async function routeMessage(
         after.threadId === m.threadId &&
         after.createdAt.getTime() - m.createdAt.getTime() <= quietMs;
       if (m.routable && m.routedTo === null && !continued && !answeredBy) break;
-      // A default pick (R5) is no talk, or one bad pick would pull every later message to that agent. Nor is one a
-      // coordinator took (ADR 0093, before ADR 0137).
-      const routedTo =
-        m.routedBy === "rule:coordinator" || m.routedBy === DEFAULT_STRATEGY || m.routedBy === ALONE_STRATEGY
-          ? []
-          : m.routedTo;
+      // A default pick (R5) is no talk, or one bad pick would pull every later message to that agent.
+      const routedTo = m.routedBy === DEFAULT_STRATEGY || m.routedBy === ALONE_STRATEGY ? [] : m.routedTo;
       const routed = routedTo?.length === 1 ? routedTo.filter((id) => m.working || spoke.has(id)) : routedTo;
       const to =
         m.mentionedAgentIds.length > 0
@@ -1335,8 +1336,7 @@ export async function routeMessage(
           eq(routingDecisions.orgId, message.orgId),
           eq(routingDecisions.channelId, message.channelId),
           gt(routingDecisions.createdAt, new Date(Date.now() - 60 * 60_000)),
-          // A coordinator's default (ADR 0093, before ADR 0137) within the hour still counts.
-          sql`(${inArray(routingDecisions.strategy, [DEFAULT_STRATEGY, ALONE_STRATEGY])} or ${routingDecisions.reason} like 'coordinator; default%')`,
+          inArray(routingDecisions.strategy, [DEFAULT_STRATEGY, ALONE_STRATEGY]),
         ),
       );
     return (row?.n ?? 0) >= DEFAULT_PICKS_PER_HOUR;
@@ -1902,7 +1902,7 @@ export const UNDER_NEED_GATE = "under need gate";
 /** Nobody got the message: the default pick it would have had was past the hour's cap (`DEFAULT_PICKS_PER_HOUR`). */
 export const DEFAULT_CAP = "default cap";
 
-/** A default pick's `strategy` (R5). Decisions before ADR 0137 may also read `rule:coordinator` (reason `coordinator; default`). */
+/** A default pick's `strategy` (R5). */
 export const DEFAULT_STRATEGY = "rule:default";
 
 /** The pick for a person alone with two or more agents that nobody took (ADR 0137 §5); it shares the default's cap. */
