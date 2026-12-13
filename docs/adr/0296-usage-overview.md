@@ -51,9 +51,11 @@ periods), the screen's one choice, in a menu:
   charged;
 - the tokens by day, stacked by model (the four biggest, the rest as one), in the usage chart's stripes; this month's
   days still to come dotted up to the usual of a weekday or a weekend day so far, and a weekday's average as a line;
-- by model and by agent, a card each, side by side (one under the other on a phone, inside its card there): a row
-  per model or agent with its tokens, then its share's bar in its colour and its share and cost, the model list being
-  the chart's legend. A model's mark and name come from the catalog, else from the coding plan's list that sells it
+- by model and by agent, a card each, side by side (one under the other on a phone, inside its card there). Each
+  summary has up to five rows with tokens, a coloured bar, share and cost. The model summary is the chart's legend.
+  A longer list opens in full from “See more” (a dialog on the web, a sheet on the phone), with each model named
+  separately. Searching the list keeps each share relative to the whole period.
+  A model's mark and name come from the catalog, else from the coding plan's list that sells it
   (MiniMax M3 through Claude Code is MiniMax's, though the row's provider is the account's kind); a computer brain
   that named no model shows as its program ("OpenCode");
 - the tokens by kind: input, read from the cache (with its part of everything the models read), written to the cache,
@@ -72,3 +74,30 @@ web tools' usage or Jev's and the router's calls for an agent. Everyone sees tok
   the pace settles. It says "around" and rounds to the hour for that reason.
 - Tests: engine `packages/engine/test/usage-overview.test.ts`, the shared words `packages/client/test/usage-overview-lib.test.ts`,
   web `apps/web/test/usage-overview.test.tsx`.
+
+## Addendum (2026-12-13): who used it, at the limit, and the other accounts as one list
+
+Code: `orgUsageOverview` adds each agent's part (`parts` on the outlook and on `api`, the windows' `agents` on each
+account, through `plan-usage.ts`'s `planWindowParts` and `planUsageForView`) and the API's pace (`api.ends`,
+`api.full`); the apps' words in `packages/client/src/lib/usage-overview.ts` (`whoUsed`, `burnAxis`, `burnLabels`,
+`limitFrom`, `overviewAccounts`, `apiPace`); where the chart's words go on the web `apps/web/src/components/usage/burn-marks.ts`.
+
+1. **Who used it.** "At its limit" asked at once who got it there. Under the chart, each agent's part of the answer's
+   window ("Who used it so far: Mila 62% · Sol 30%"); under each other account's bar, the same for its week or month;
+   under the API's, each agent's spend against the sum of the budgets. Five at most, the rest as one ("+2 agents ·
+   7%"). It is ADR 0063's estimate: the window's percent split by each agent's use in it at the API's list price. A
+   plan never says who used it, so use made outside agentes.chat with the same account counts as its agents'.
+2. **At the limit** the state reads "At the limit", not "Will run out", and nothing goes on at a pace: no dashed line,
+   a red stretch from where the window reached its limit to when it renews, and its words say when it renews.
+3. **The chart's time** is the reader's calendar: a line at each midnight, the day's name in the middle of each day
+   with half a day or more on the plot, today's in bold; a month by weeks. The title and the chart round one instant
+   the same way ("Saturday, around 00:00" is "Sat ~00:00", never "Fri ~23:40"). The line between hourly points is a
+   monotone curve (the kit's `smoothPath`, every line chart): it never shows more than was used, nor a dip that
+   wasn't. Its words never cover one another, the limit's tag or the plot's edges: placed by their measured widths,
+   else left to the chart's tip.
+4. **The other accounts** are one list: one seat's logins as one row (as AI accounts has them, "2 logins"), accounts of
+   one name side by side and told apart under the name by their computer or their owner ("Team · on the Server"); a
+   row with no numbers says why (its maker doesn't tell them here, nobody used it yet); a reading older than six
+   hours says when it was read ("week: last read Sep 28"); those no agent thinks with now under their own heading.
+   The API's line takes a meter as thin as a plan's compact one (the kit's `Meter size="sm"`) and where its month
+   ends at this pace ("~US$ 6.60 by the end of the month", or the day it passes the budgets).

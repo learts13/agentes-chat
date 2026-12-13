@@ -4,19 +4,29 @@ import i18next from "i18next";
 import type { PlanAccountInfo, UsageOutlook, UsageOverview } from "../src/api/types";
 import { formatTokensShort } from "../src/lib/format";
 import {
-  burnTicks,
+  accountSubline,
+  apiPace,
+  barParts,
+  burnAxis,
+  burnLabels,
   cacheShare,
   costLine,
   dayAxis,
+  limitFrom,
   modelName,
   niceStep,
   OTHER_MODELS,
   outlookWords,
+  overviewAccounts,
   overviewDays,
+  overviewLists,
+  overviewMatches,
   overviewModels,
   partLine,
   totalLine,
   totalUnit,
+  whoElse,
+  whoUsed,
 } from "../src/lib/usage-overview";
 
 /** Configurações › IA e uso › Uso (ADR 0296): the words and the chart's data the web and the phone share. */
@@ -76,7 +86,7 @@ test("a model by its catalog name without its maker's, else as the program wrote
   expect(modelName({ key: "opencode", label: null })).toBe("OpenCode");
 });
 
-test("past four models the rest are one, priced together", () => {
+test("past five models the four largest keep their own series and the rest are priced together", () => {
   const models = ["a", "b", "c", "d", "e", "f"].map((key, i) => ({
     key,
     label: null,
@@ -97,6 +107,32 @@ test("past four models the rest are one, priced together", () => {
   expect(overviewModels(pt, models.slice(0, 5)).map((m) => m.key)).toEqual(["a", "b", "c", "d", "e"]);
 });
 
+test("both summaries stop at five, but search covers each original model and visible agent in order", () => {
+  const data = view({
+    models: Array.from({ length: 7 }, (_, i) => ({
+      key: `id-${i}`,
+      label: `Claude Model ${i}`,
+      provider: "anthropic",
+      tokens: 100 - i,
+    })),
+    agents: ["Ada", "Atlas", "Bea", "Caio", "Dara", "Eli", "Júlia"].map((name, i) => ({
+      agentId: `agent-${i}`,
+      name,
+      tokens: 100 - i,
+    })),
+  });
+  const { models, agents } = overviewLists(pt, data);
+  expect(models.rows.at(-1)?.name).toBe("Outros 3 modelos");
+  expect(agents.rows).toEqual(data.agents.slice(0, 5));
+  expect(overviewMatches(agents, "julia").rows).toEqual(data.agents.slice(-1));
+  expect(overviewMatches(models, "claude 4").rows.map((m) => m.name)).toEqual(["Model 4"]);
+  expect(overviewMatches(models, "anthropic 5").rows.map((m) => m.name)).toEqual(["Model 5"]);
+  expect(overviewMatches(models, "  5  CLAUDE  anthropic ").rows.map((m) => m.name)).toEqual(["Model 5"]);
+  expect(overviewMatches(models, "id-6").rows[0]).toMatchObject({ name: "Model 6", tokens: 94 });
+  expect(overviewMatches(models, " ").rows.map((m) => m.tokens)).toEqual(data.models.map((m) => m.tokens));
+  expect(overviewMatches(agents, "absent").rows).toEqual([]);
+});
+
 test("the chart's days: the models past the shown ones as one, this month's days to come at the usual of their kind", () => {
   // Mon 7 to Thu 10 Dec 2026 at 100 each, Sat 5 and Sun 6 at 10, Fri 11 (today, still going) at 40.
   const tokens: Record<string, number> = { "2026-12-05": 10, "2026-12-06": 10, "2026-12-11": 40 };
@@ -104,7 +140,9 @@ test("the chart's days: the models past the shown ones as one, this month's days
     date: `2026-12-${d}`,
     tokens: { opus: (tokens[`2026-12-${d}`] ?? 100) - 1, haiku: 1 },
   }));
-  const { days: shown, average } = overviewDays({ days, to: "2026-12-14", today: "2026-12-11" }, ["opus"]);
+  const { days: shown, average } = overviewDays({ period: "month", days, to: "2026-12-14", today: "2026-12-11" }, [
+    "opus",
+  ]);
   // Today isn't over: the weekday's usual is of the whole ones.
   expect(average).toBe(100);
   expect(shown.find((d) => d.date === "2026-12-07")?.parts).toEqual({ opus: 99, [OTHER_MODELS]: 1 });
@@ -114,6 +152,22 @@ test("the chart's days: the models past the shown ones as one, this month's days
     ["2026-12-13", 10, true],
     ["2026-12-14", 100, false],
   ]);
+});
+
+test("the last weekday of a finished month counts in the average and is never today", () => {
+  const days = [
+    { date: "2026-12-30", tokens: { opus: 40 } },
+    { date: "2026-12-31", tokens: { opus: 80 } },
+  ];
+  const view = { days, to: "2026-12-31", today: "2026-12-31" };
+  const closed = overviewDays({ ...view, period: "lastMonth" }, ["opus"]);
+  expect(closed.average).toBe(60);
+  expect(closed.days.some((d) => d.today || d.ahead)).toBe(false);
+  for (const period of ["month", "last7", "last30"] as const) {
+    const open = overviewDays({ ...view, period }, ["opus"]);
+    expect(open.average).toBe(40);
+    expect(open.days.at(-1)?.today).toBe(true);
+  }
 });
 
 test("the axis: the first day, every seventh and today; a week by its days' names", () => {
@@ -188,6 +242,7 @@ describe("the answer in words", () => {
     const full = new Date(now.getTime() + 24 * HOUR + 20 * 60_000).toISOString();
     const words = outlookWords(pt, "pt-BR", plan({ short: true, full, used: 80 }), 1, now);
     expect(words.short).toBe(true);
+    expect(words.at).toBe(false);
     expect(words.state).toBe("Vai faltar");
     expect(words.verdict).toMatch(/^Claude do time chega ao limite amanhã, por volta das \d\d:00\.$/);
     expect(words.why[0]).toMatch(/^2 dias antes de renovar, /);
@@ -219,13 +274,162 @@ describe("the answer in words", () => {
     );
   });
 
-  test("the chart's marks: a week by its days, a month every seventh day", () => {
-    expect(burnTicks("en", plan()).map((t) => t.center)).toEqual(Array(7).fill(true));
-    const month = burnTicks("pt-BR", { start: "2026-12-01T00:00:00.000Z", end: "2027-01-01T00:00:00.000Z" });
-    expect(month).toHaveLength(5);
-    expect(month.every((t) => !t.center)).toBe(true);
+  test("the day and the hour of one instant: 23:40 is the next day's 00:00", () => {
+    // On the reader's clock: Sunday 23:40, three days from a Thursday.
+    const thursday = new Date(2026, 11, 10, 15, 0);
+    const late = new Date(2026, 11, 13, 23, 40);
+    const words = outlookWords(pt, "pt-BR", plan({ short: true, full: late.toISOString(), used: 80 }), 1, thursday);
+    expect(words.verdict).toBe("Claude do time chega ao limite segunda-feira, por volta das 00:00.");
+    const labels = burnLabels(pt, "pt-BR", plan({ short: true, full: late.toISOString(), used: 80 }), thursday);
+    expect(labels).toMatchObject({ end: "seg ~00:00", atLimit: false });
+  });
+
+  test("at the limit the chart ends on when it renews, and the red stretch starts where it got there", () => {
+    const end = new Date(now.getTime() + 30 * HOUR).toISOString();
+    const at = plan({ short: true, used: 100, full: now.toISOString(), end, ends: 100 });
+    // Already there, not on its way: "No limite", never "Vai faltar".
+    expect(outlookWords(pt, "pt-BR", at, 1, now)).toMatchObject({ short: true, at: true, state: "No limite" });
+    const labels = burnLabels(pt, "pt-BR", at, now);
+    expect(labels.atLimit).toBe(true);
+    expect(labels.end).toMatch(/^renova amanhã \d\d:\d\d$/);
+    expect(labels.now).toBe("agora · 100%");
+    const points = [
+      { at: new Date(now.getTime() - 30 * HOUR).toISOString(), percent: 40 },
+      { at: new Date(now.getTime() - 20 * HOUR).toISOString(), percent: 100 },
+      { at: now.toISOString(), percent: 100 },
+    ];
+    expect(limitFrom({ ...at, points })).toBe(now.getTime() - 20 * HOUR);
+    // A last point a hair under it, where the percent says it is there: from now.
+    expect(limitFrom({ ...at, points: points.map((p) => ({ ...p, percent: 99 })) })).toBe(now.getTime());
+    const soon = new Date(now.getTime() + 5 * HOUR).toISOString();
+    const under = points.map((p) => ({ ...p, percent: (p.percent * 80) / 100 }));
+    expect(limitFrom(plan({ short: true, used: 80, full: soon, points: under }))).toBe(Date.parse(soon));
+    expect(limitFrom(plan({ points: points.slice(0, 1) }))).toBeNull();
+    expect(burnLabels(pt, "pt-BR", plan(), now)).toMatchObject({ end: "~53%", atLimit: false });
+  });
+});
+
+describe("the chart's time", () => {
+  test("a week: a line at each midnight, each day's name in the middle of its part, today's marked", () => {
+    // Wednesday 16:00 to the next one: Wednesday's 8 hours have no room for a name, the last one's 16 do.
+    const start = new Date(2026, 11, 9, 16, 0);
+    const end = new Date(2026, 11, 16, 16, 0);
+    const sunday = new Date(2026, 11, 13, 12, 0).getTime();
+    const axis = burnAxis("pt-BR", { start: start.toISOString(), end: end.toISOString() }, sunday);
+    expect(axis.lines).toHaveLength(7);
+    expect(axis.lines.every((at) => new Date(at).getHours() === 0 && new Date(at).getMinutes() === 0)).toBe(true);
+    expect(axis.labels.map((l) => l.label)).toEqual(["qui", "sex", "sáb", "dom", "seg", "ter", "qua"]);
+    expect(axis.labels.filter((l) => l.today).map((l) => l.label)).toEqual(["dom"]);
+    // Each name in the middle of its day: Thursday's noon.
+    expect(axis.labels[0]?.at).toBe(new Date(2026, 11, 10, 12, 0).getTime());
+  });
+
+  test("a month: every seventh midnight, its date where the month changes, its number after", () => {
     // The API's month is UTC's: on any clock it starts on the 1st, never the evening before.
-    const api = burnTicks("pt-BR", { kind: "api", start: "2026-12-01T00:00:00.000Z", end: "2027-01-01T00:00:00.000Z" });
-    expect(api.map((t) => t.label.split(" ")[0])).toEqual(["1", "8", "15", "22", "29"]);
+    const api = burnAxis("pt-BR", { kind: "api", start: "2026-12-01T00:00:00.000Z", end: "2027-01-01T00:00:00.000Z" });
+    expect(api.labels.map((l) => l.label.split(" ")[0])).toEqual(["1", "8", "15", "22", "29"]);
+    expect(api.labels[1]?.label).toBe("8");
+    // No line on the plot's own edge.
+    expect(api.lines).toEqual(api.labels.slice(1).map((l) => l.at));
+    const plan = burnAxis("pt-BR", {
+      start: new Date(2026, 10, 18, 14, 0).toISOString(),
+      end: new Date(2026, 11, 18, 14, 0).toISOString(),
+    });
+    expect(plan.labels.map((l) => l.label.split(" ")[0])).toEqual(["19", "26", "3", "10", "17"]);
+    expect(plan.labels[2]?.label).not.toBe("3");
+  });
+});
+
+describe("who used it", () => {
+  const part = (agentId: string, percent: number) => ({ agentId, name: agentId.toUpperCase(), percent });
+
+  test("the biggest five, the rest folded with what agents out of sight used; a single one left shows as itself", () => {
+    const seven = [12, 30, 8, 5, 20, 4, 3].map((p, i) => part(`a${i}`, p));
+    const who = whoUsed(seven, 82);
+    expect(who.shown.map((p) => p.percent)).toEqual([30, 20, 12, 8, 5]);
+    expect(who).toMatchObject({ more: 2, rest: 7 });
+    expect(whoElse(pt, "pt-BR", who)).toBe("+2 agentes · 7%");
+    expect(whoUsed(seven.slice(0, 6), 79)).toMatchObject({ more: 0, rest: 0 });
+    expect(whoUsed(seven.slice(0, 6), 79).shown).toHaveLength(6);
+    // On the API a member sees only some agents' spend: the rest is the others'.
+    const seen = whoUsed([part("a", 30)], 42);
+    expect(whoElse(pt, "pt-BR", seen)).toBe("outros agentes · 12%");
+    expect(whoElse(pt, "pt-BR", whoUsed([part("a", 42)], 42))).toBeNull();
+  });
+
+  test("an account's parts are its bar's window's, never a stale or empty one's", () => {
+    const at = new Date().toISOString();
+    const usage = {
+      at,
+      source: "turn" as const,
+      windows: [
+        { kind: "five_hour" as const, usedPercent: 12, agents: [part("a", 12)] },
+        { kind: "seven_day" as const, usedPercent: 73, agents: [part("a", 50), part("b", 23)] },
+      ],
+    };
+    expect(barParts(usage)).toEqual({ parts: [part("a", 50), part("b", 23)], used: 73 });
+    const old = new Date(Date.now() - 9 * HOUR).toISOString();
+    expect(barParts({ ...usage, at: old })).toBeNull();
+    expect(barParts({ at, source: "turn", windows: [{ kind: "seven_day", usedPercent: 0, agents: [] }] })).toBeNull();
+    // An older server sends no parts.
+    expect(barParts({ at, windows: [{ kind: "seven_day", usedPercent: 40 }] } as never)).toBeNull();
+    expect(barParts(null)).toBeNull();
+  });
+});
+
+describe("the other accounts", () => {
+  const row = (over: Partial<PlanAccountInfo>, agents: string[] = [], at = "2026-12-11T12:00:00.000Z") => ({
+    account: { ...account, ...over },
+    usage: { at, source: "turn" as const, windows: [{ kind: "seven_day" as const, usedPercent: 10, agents: [] }] },
+    agents: agents.map((name) => ({ agentId: name.toLowerCase(), name })),
+  });
+
+  test("one seat's logins as one row, the newest reading and every agent; two of one name by computer or owner", () => {
+    // Two of one name keep it, and say under it which is which.
+    const rows = overviewAccounts(pt, [
+      row({ key: "m1:a1", seat: "s1" }, ["Ada"]),
+      row({ key: "m1:a2", seat: "s1" }, ["Atlas"], "2026-12-11T14:00:00.000Z"),
+      row({ key: "m2:a3", machineId: "m2", machineName: "Mac mini", seat: "s2" }),
+      row({ key: "m3:a4", machineId: "m3", machineName: "Servidor", seat: null, ownerName: "Bia" }),
+      row({ key: "m3:a5", machineId: "m3", machineName: "Servidor", seat: null, ownerName: "Caio" }),
+    ]);
+    expect(rows.map((r) => [r.name, r.where, r.logins, r.inUse])).toEqual([
+      ["Claude do time", "no MacBook", 2, true],
+      ["Claude do time", "no Mac mini", 1, false],
+      ["Claude do time", "de Bia", 1, false],
+      ["Claude do time", "de Caio", 1, false],
+    ]);
+    expect(rows[0]?.usage?.at).toBe("2026-12-11T14:00:00.000Z");
+    expect(rows[0]?.agents.map((a) => a.name)).toEqual(["Ada", "Atlas"]);
+    expect(rows[0] && accountSubline(pt, rows[0])).toBe("Max · no MacBook · usada por Ada e Atlas · 2 logins");
+    // Two of one name sit together, where the first of them was.
+    const apart = overviewAccounts(pt, [
+      row({ key: "m1:a1", seat: "s1" }),
+      row({ key: "m4:a6", machineId: "m4", kind: "codex", label: "ChatGPT", named: true, plan: "plus", seat: "s3" }),
+      row({ key: "m2:a3", machineId: "m2", machineName: "Mac mini", seat: "s2" }),
+    ]);
+    expect(apart.map((r) => [r.name, r.where])).toEqual([
+      ["Claude do time", "no MacBook"],
+      ["Claude do time", "no Mac mini"],
+      ["ChatGPT", null],
+    ]);
+    // One of its name needs no more.
+    const [one] = overviewAccounts(pt, [row({}, ["Ada"])]);
+    expect([one?.name, one?.where]).toEqual(["Claude do time", null]);
+    expect(one && accountSubline(pt, one)).toBe("Max · usada por Ada");
+  });
+
+  test("the API's month at this pace: where it ends, or the day it passes the budgets", () => {
+    const now = new Date("2026-12-11T15:00:00Z");
+    expect(plain(apiPace(pt, "pt-BR", { ends: 6.2, full: null, budgetUsd: 100 }, now)?.text ?? null)).toBe(
+      "~US$ 6,20 no fim do mês",
+    );
+    expect(apiPace(pt, "pt-BR", { ends: 62, full: null }, now)?.text).toBe("~62% no fim do mês");
+    expect(apiPace(pt, "pt-BR", { ends: 130, full: "2026-12-12T20:00:00Z" }, now)).toEqual({
+      short: true,
+      text: "passa do orçamento amanhã",
+    });
+    // An older server says neither.
+    expect(apiPace(pt, "pt-BR", {}, now)).toBeNull();
   });
 });
