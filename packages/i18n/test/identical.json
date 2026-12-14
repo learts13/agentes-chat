@@ -792,7 +792,6 @@
       "channel.visibilityPublic",
       "channelMembers.agents",
       "channelRefs.agents",
-      "chat.consultPanel.messages",
       "chat.work.seconds",
       "composer.pc",
       "composer.routine",
@@ -1735,6 +1734,7 @@
       "onboarding.import.choose.routine",
       "onboarding.import.choose.skill",
       "onboarding.import.choose.step.video",
+      "settings.account.chat.toneInk",
       "settings.account.chat.wallpaper.neutral.sand",
       "newAgentCard.proposal.routine.label",
       "newAgentCard.proposal.routine.lead",
@@ -1791,7 +1791,10 @@
       "codeSessions.summary.offline",
       "codeSessions.tabs.screenshot",
       "live.conversation.what.element",
-      "settings.kinds.video"
+      "settings.kinds.video",
+      "access.kind.connectors",
+      "connectors.title",
+      "settings.section.connectors"
     ],
     "it": [
       "artifacts.versionShort",
@@ -4947,7 +4950,10 @@
       "aiHub.choice.api",
       "voice.nowPlayingFile",
       "taskManager.routine",
-      "settings.machine.version"
+      "settings.machine.version",
+      "me.connectors",
+      "connectors.title",
+      "settings.section.connectors"
     ],
     "it": [
       "dashboards.example.rank3",
