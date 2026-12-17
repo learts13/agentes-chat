@@ -127,6 +127,7 @@ import {
 } from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
+import { CallDock } from "@/calls/CallDock";
 import { InCallLine, useInCallLine } from "@/calls/presence";
 import { VoiceRoster } from "@/calls/VoiceRoster";
 import { useNewAgent } from "@/components/new-agent/new-agent-context";
@@ -1007,8 +1008,8 @@ export const Sidebar = memo(function Sidebar() {
       <div
         className="sidebar__scroll"
         ref={navRef}
-        // Its lists show together once the channels, the agents and the DMs are in: no part pushes the next down.
-        data-pending={channels.isLoading || dir.loading || dms.isLoading || undefined}
+        // Reveal the lists together once preferences place favorites above channels and DMs.
+        data-pending={channels.isLoading || dir.loading || dms.isLoading || favorites.isLoading || undefined}
         onKeyDown={(e) => spaceEvent(e) && sidebarMenu.onKeyDown(e)}
         onContextMenu={(e) => spaceEvent(e) && sidebarMenu.onContextMenu(e)}
       >
@@ -1018,6 +1019,9 @@ export const Sidebar = memo(function Sidebar() {
               .map((id) => sectionOrder.block(id, personalBlocks[id], !rail))
           : teamList}
       </div>
+
+      {/* While this tab is in a call: where, how long, who, and its controls, wherever the person reads. */}
+      {!rail && <CallDock />}
 
       {/* A personal workspace's end (ADR 0159): one More, holding Início, Go to and every tool not in sight. */}
       {personal && (
