@@ -153,6 +153,8 @@ export const LONG_JOB_KINDS = [
   "right_hand.instruction_conflicts",
   // Pictures for a canvas (ADR 0197): up to four provider calls of a minute or so each.
   "live.image",
+  "captcha.advance",
+  "captcha.poll",
 ];
 
 const longJobSql = inArray(outbox.kind, LONG_JOB_KINDS);
@@ -950,6 +952,9 @@ export const UNREPEATABLE_JOB_KINDS = [
   // Calls (ADR 0298): a recap is posted once per call, the sweep's keys name a minute.
   "call.recap",
   "call.sweep",
+  // A recording's start watch and length limit, once per recording.
+  "call.recording_watch",
+  "call.recording_limit",
 ];
 
 /** The run an `agent_run.execute` job's key names (`agent_run.execute:<run>…`); null for a key of another shape. */

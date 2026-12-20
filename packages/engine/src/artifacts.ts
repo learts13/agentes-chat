@@ -1561,6 +1561,8 @@ interface Stored {
   fileName?: string | null;
 }
 
+type WrittenBlob = Awaited<ReturnType<typeof writeBlob>>;
+
 async function writeBlob(deps: ArtifactDeps, orgId: string, artifactId: string, version: number, stored: Stored) {
   const location = await deps.blobs.forOrg(orgId);
   const { body, contentType } = stored;
@@ -1662,6 +1664,8 @@ async function insertArtifact(
     author?: ArtifactAuthor;
     /** Its id, chosen before (a live file's pictures are stored under it first). */
     id?: string;
+    /** Bytes already in the store (a call's recording, uploaded straight to the bucket): nothing is written. */
+    written?: WrittenBlob;
     /** More rows of the same file, in the same transaction (a live file's document and pictures, ADR 0196). */
     inTx?: (tx: Executor, row: ArtifactRow) => Promise<void>;
     /**
@@ -1674,7 +1678,7 @@ async function insertArtifact(
   const { db } = deps;
   const id = input.id ?? Bun.randomUUIDv7();
   const sharing = input.sharing ?? (input.channelId ? CONVERSATION_ALONE : SHARED_WITH_EVERYONE);
-  const blob = await writeBlob(deps, orgId, id, 1, input.stored);
+  const blob = input.written ?? (await writeBlob(deps, orgId, id, 1, input.stored));
   const author = input.author ?? authorOf(actor);
   const row = await db.transaction(async (tx) => {
     const [a] = await tx
@@ -2020,6 +2024,31 @@ export async function createFileArtifact(
     author: input.author,
   });
   return detail(artifact, 1, storedFileContent(file.name, blob, input.bytes));
+}
+
+/**
+ * A `file` artifact (version 1) of bytes already in the workspace's store, in a conversation, with no check of who
+ * may add files there: a call's recording, uploaded by the recorder, lands in its call's conversation. Its size is
+ * counted like any file's, never refused after the fact.
+ */
+export async function createFileArtifactFromBlob(
+  deps: ArtifactDeps,
+  actor: ArtifactActor,
+  input: { id: string; orgId: string; title: string; name: string; channelId: string; blob: WrittenBlob },
+): Promise<ArtifactView> {
+  const name = cleanFileName(input.name);
+  const { artifact } = await insertArtifact(deps, actor, input.orgId, {
+    id: input.id,
+    kind: "file",
+    title: input.title.trim().slice(0, ARTIFACT_LIMITS.titleChars),
+    channelId: input.channelId,
+    threadId: null,
+    untrusted: true,
+    excerpt: name,
+    stored: { body: new Uint8Array(0), contentType: input.blob.contentType, fileName: name },
+    written: input.blob,
+  });
+  return artifact;
 }
 
 /** A new version of a `file` artifact from bytes (who may: like documents and tables). */
@@ -2418,12 +2447,26 @@ const AUDIO_MAX_BYTES = 25 * 1024 * 1024;
 async function audioForModel(deps: ArtifactDeps, a: ArtifactRow, v: VersionRow, audio: Uint8Array): Promise<ModelFile> {
   const store = await deps.blobs.forConfig(a.orgId, v.storageConfigId);
   const kept = await store.get(transcriptKey(v.blobKey)).catch(() => null);
-  const heard = (text: string): ModelFile => ({
-    text,
-    note: "It is an audio file: what is said in it, transcribed, follows.",
-  });
-  if (kept) return heard(new TextDecoder().decode(kept.body));
-  const engines = deps.speech?.() ?? [];
+  if (kept) return { text: new TextDecoder().decode(kept.body), note: HEARD };
+  const heard = await hearForModel(deps.speech, audio, v.contentType, a.orgId);
+  if (heard.text !== undefined) {
+    await store
+      .put(transcriptKey(v.blobKey), new TextEncoder().encode(heard.text), { contentType: "text/plain; charset=utf-8" })
+      .catch(() => undefined);
+  }
+  return heard;
+}
+
+const HEARD = "It is an audio file: what is said in it, transcribed, follows.";
+
+/** An audio file's words from the speech service, as the AI that opens it reads them (`text` only when heard). */
+export async function hearForModel(
+  speech: ArtifactDeps["speech"],
+  audio: Uint8Array,
+  type: string,
+  orgId: string,
+): Promise<ModelFile> {
+  const engines = speech?.() ?? [];
   if (engines.length === 0) {
     return {
       note: "It is an audio file, and this server has no speech-to-text set up, so it can't be heard here. Tell the person exactly that: what it says written in a message would go through.",
@@ -2435,17 +2478,13 @@ async function audioForModel(deps: ArtifactDeps, a: ArtifactRow, v: VersionRow, 
     };
   }
   // A recording's type as stored: `.webm` and `.mp4` arrive typed as video though they hold sound here.
-  const contentType = v.contentType.replace(/^video\//, "audio/");
+  const contentType = type.replace(/^video\//, "audio/");
   try {
-    const words = await firstWords(engines, { audio, contentType, language: null, terms: [], orgId: a.orgId }, 30_000);
+    const words = await firstWords(engines, { audio, contentType, language: null, terms: [], orgId }, 30_000);
     if (!words) {
       return { note: "It is an audio file the speech service refused to transcribe. Tell the person exactly that." };
     }
-    const text = words.text || "(no words could be made out)";
-    await store
-      .put(transcriptKey(v.blobKey), new TextEncoder().encode(text), { contentType: "text/plain; charset=utf-8" })
-      .catch(() => undefined);
-    return heard(text);
+    return { text: words.text || "(no words could be made out)", note: HEARD };
   } catch (error) {
     return {
       note: `It is an audio file that couldn't be transcribed just now (${error instanceof Error ? error.message : String(error)}). Tell the person exactly that, and try again in a few minutes.`,
