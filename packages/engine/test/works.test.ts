@@ -1,7 +1,8 @@
 import { afterEach, expect, setDefaultTimeout, test } from "bun:test";
-import { channelTopic } from "@agenteschat/adapters";
-import { and, eq, schema } from "@agenteschat/db";
+import { channelTopic, orgTopic } from "@agenteschat/adapters";
+import { and, eq, schema, sql, tracingLogger } from "@agenteschat/db";
 import { type ModelRequest, systemText } from "@agenteschat/providers";
+import type { PGlite } from "@electric-sql/pglite";
 import {
   type AgentRun,
   addChannelMember,
@@ -677,6 +678,29 @@ test("lastExchange: the run's own lines and the people's messages it read, never
   await line(run.id);
   expect((await lastExchange(f.db, run, minuteAgo()))?.getTime()).toBeGreaterThanOrEqual(read?.getTime() ?? 0);
   expect(await lastExchange(f.db, run, new Date(Date.now() + 60_000))).toBeNull();
+});
+
+test("lastExchange looks each message it read up by its id, never through every message", async () => {
+  f = await setup();
+  const run = await working("@dev gera o vídeo");
+  const logger = tracingLogger as unknown as { logQuery: (query: string, params: unknown[]) => void };
+  const log = logger.logQuery;
+  let asked = { query: "", params: [] as unknown[] };
+  logger.logQuery = (query, params) => {
+    asked = { query, params };
+    log.call(logger, query, params);
+  };
+  try {
+    await lastExchange(f.db, run, new Date());
+  } finally {
+    logger.logQuery = log;
+  }
+  expect(asked.query).toContain("steeredMessageIds");
+  await f.db.execute(sql`set enable_seqscan = off`);
+  const { rows } = await (f.db as unknown as { $client: PGlite }).$client.query(`explain ${asked.query}`, asked.params);
+  await f.db.execute(sql`reset enable_seqscan`);
+  // No index lists messages by workspace or author: a plan that doesn't go by id reads whole partitions.
+  expect(JSON.stringify(rows)).not.toContain("Seq Scan on messages");
 });
 
 test("the promise: a nudge when no update came, then exactly one update of the server's; a racing update wins", async () => {
@@ -1435,6 +1459,20 @@ test("one answer of several: the run stays parked and the work's line goes on to
   expect((await runs()).find((r) => r.id === run.id)?.status).toBe("waiting_input");
   expect(seen.find((e) => e.type === "agent.work")?.work?.question?.text).toBe("E a janela?");
   expect((await workView(f.db, f.org.id, work.id))?.question?.text).toBe("E a janela?");
+});
+
+test("a task canceled while its work goes on: whoever reads it hears the work end, and the task stays canceled", async () => {
+  f = await setup();
+  const run = await working("@dev monta o relatório");
+  const { work } = await moved(run, { card: true, title: "Relatório" });
+  await f.db.update(schema.issues).set({ status: "canceled" });
+  type Said = { event?: { type: string; issue?: { status: string; backgroundWork: { status: string } | null } } };
+  const said: Said[] = [];
+  const off = f.pubsub.subscribe(orgTopic(f.org.id), (e) => void said.push(e as Said));
+  await endWork(deps(), { ...(await finishRun(run.id)), workId: work.id }, "done");
+  off();
+  const task = said.filter((e) => e.event?.type === "issue.updated").at(-1)?.event?.issue;
+  expect(task).toMatchObject({ status: "canceled", backgroundWork: { status: "done" } });
 });
 
 test("a finished work leaves no plan step in progress: the step it was on is open again, done steps stay done", async () => {

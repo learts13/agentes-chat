@@ -5,9 +5,9 @@ import { ConflictError, ForbiddenError } from "../errors";
 import { enqueue } from "../outbox";
 
 /*
- * Control of an agent's desktop taken from a live call (ADR 0298): the people in that call who may already watch the
- * desktop go on watching while someone drives it. The control itself is a handoff like any other
- * (`browser/handoff.ts`); this is what the call adds to it.
+ * Control of an agent's desktop taken from a live call (ADR 0298): the people in that call who watch the desktop go on
+ * watching while someone drives it. The control itself is a handoff like any other (`browser/handoff.ts`); this is
+ * what the call adds to it.
  */
 
 const { agentRuns, agents, browserHandoffs, callParticipants, calls, users } = schema;
@@ -48,15 +48,18 @@ export async function peopleOfControl(db: Executor, open: Pick<HandoffRow, "call
   return new Set(rows.flatMap((r) => (r.userId ? [r.userId] : [])));
 }
 
-/** `seesControl`, asked now. Whether the viewer may watch that desktop at all is `requireDesktopAccess`. */
+/** `seesControl`, asked now. Whether the viewer may watch that desktop at all is `streamAccess`. */
 export const watchesControl = async (
   db: Executor,
   open: Pick<HandoffRow, "callId" | "controllerUserId">,
   viewer: ControlViewer,
 ) => seesControl(open, viewer, await peopleOfControl(db, open));
 
-/** Control is taken from a live call only by someone in it, of the desktop of an agent in it. */
-export async function requireControlFromCall(
+/**
+ * What anyone in a live call may do to an agent there: the person is in it, and so is the agent. Control is taken from
+ * a call only like this too, of the desktop of an agent in it.
+ */
+export async function requireInCallWith(
   db: Executor,
   input: { orgId: string; callId: string; userId: string; agentId: string },
 ) {
