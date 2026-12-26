@@ -37,6 +37,7 @@ import {
   publishUserEvent,
 } from "../events";
 import type { MachineCaller } from "../machine-hub";
+import { noticeOn, noticePrefsOf } from "../notice-prefs";
 import { callAskOf } from "../notices";
 import { notify, resolveNotifications } from "../notifications";
 import { can, getMembership, type Membership, requireActiveMembership } from "../organizations";
@@ -44,7 +45,7 @@ import { enqueue } from "../outbox";
 import { enqueueRingOver } from "../push";
 import { personLocale } from "../requester";
 import { isRightHand, RIGHT_HAND_AUTO, RIGHT_HAND_DEFAULTS } from "../right-hand";
-import { closedRefusal, standingRefusal } from "../standing";
+import { assertAgentsOn, closedRefusal, standingRefusal } from "../standing";
 import { officeGroups } from "./camera";
 import { callControls } from "./control";
 import { agentRingLine, leaveAgentWords, writeMissedLine } from "./missed-line";
@@ -636,6 +637,8 @@ async function setPerson(
   const by = invited?.by.kind === "person" ? invited.by.id : null;
   const invite = invited ? { invitedByUserId: by, guest: invited.guest } : {};
   const stamps = state === "joining" ? { leftAt: null } : state === "left" ? { leftAt: now } : ({} as object);
+  // Rung again, a device that dropped may still come back by itself.
+  const settled = state === "ringing" || state === "missed" ? {} : { dropped: false };
   // A guest's Leave has no `leftAt` (`unlessGuest`), and its session may still be going: rung again, the seat
   // keeps when they left.
   const { state: was, leftAt, updatedAt } = callParticipants;
@@ -656,7 +659,7 @@ async function setPerson(
     .onConflictDoUpdate({
       target: [callParticipants.callId, callParticipants.userId],
       targetWhere: sql`${callParticipants.kind} = 'person'`,
-      set: { state, updatedAt: now, ...invite, ...stamps, ...left },
+      set: { state, updatedAt: now, ...invite, ...stamps, ...left, ...settled },
       setWhere: state === "ringing" ? notInArray(was, ["ringing", "joining", "in"]) : undefined,
     })
     .returning({ id: callParticipants.id });
@@ -682,6 +685,7 @@ async function takeSeat(deps: CallsDeps, call: CallRow, userId: string, now: Dat
       guest: callParticipants.guest,
       joinedAt: callParticipants.joinedAt,
       leftAt: callParticipants.leftAt,
+      dropped: callParticipants.dropped,
       updatedAt: callParticipants.updatedAt,
     })
     .from(callParticipants)
@@ -699,7 +703,7 @@ async function takeSeat(deps: CallsDeps, call: CallRow, userId: string, now: Dat
   }
   const seated = await deps.db
     .update(callParticipants)
-    .set({ state: "joining", leftAt: null, updatedAt: now })
+    .set({ state: "joining", leftAt: null, dropped: false, updatedAt: now })
     .where(and(theirs, eq(callParticipants.guest, true)))
     .returning({ id: callParticipants.id });
   if (seated.length === 0) throw noCall();
@@ -711,7 +715,7 @@ async function takeSeat(deps: CallsDeps, call: CallRow, userId: string, now: Dat
     // are as they were, but as one who just left, so the agents stay guarded, and with no seat it ends by itself.
     // No drop: another device of theirs taking the seat meanwhile makes the agents forget too.
     const out = await letGo(deps, call, userId, null).catch(() => null);
-    const { state, joinedAt, leftAt, updatedAt } = row;
+    const { state, joinedAt, leftAt, dropped, updatedAt } = row;
     const back = out
       ? { state, joinedAt, leftAt, updatedAt }
       : state === "left"
@@ -719,7 +723,7 @@ async function takeSeat(deps: CallsDeps, call: CallRow, userId: string, now: Dat
         : { state, joinedAt, leftAt: now, updatedAt };
     await deps.db
       .update(callParticipants)
-      .set(back)
+      .set({ ...back, dropped })
       .where(
         and(
           theirs,
@@ -976,6 +980,7 @@ async function ringsOf(db: Executor, userId: string, where: SQL | undefined) {
       id: notifications.id,
       orgId: notifications.orgId,
       orgName: organizations.name,
+      prefs: organizationMembers.noticePrefs,
       source: notifications.source,
       reason: sql<CallRingEndedEvent["reason"] | null>`${notifications.latest}->>'reason'`,
       createdAt: notifications.createdAt,
@@ -1027,7 +1032,8 @@ async function ringsOf(db: Executor, userId: string, where: SQL | undefined) {
       ...(r.line ? { reason: r.line } : {}),
       endsAt: new Date(r.createdAt.getTime() + RING_MS).toISOString(),
     };
-    return { ring, live: r.live, reason: r.reason };
+    const alert = noticeOn(noticePrefsOf(r.prefs), { kind: "call_incoming", waiting: true });
+    return { ring, live: r.live, reason: r.reason, alert };
   });
 }
 
@@ -1108,7 +1114,8 @@ export async function ring(
     return stopRinging(deps, call, userId, "ended");
   }
   if (rung) {
-    await publishPersonEvent(deps.pubsub, userId, { type: "call.ring", ...rung.ring } satisfies CallRingEvent);
+    const { ring, alert } = rung;
+    await publishPersonEvent(deps.pubsub, userId, { type: "call.ring", ...ring, alert } satisfies CallRingEvent);
   }
   await publishUserEvent(deps.pubsub, call.orgId, userId, {
     type: "call.ringing",
@@ -1210,9 +1217,21 @@ async function peopleIn(db: Executor, callId: string, now: Date, graceMs = JOIN_
   return Number(row?.n ?? 0);
 }
 
-export async function leaveCall(deps: CallsDeps, userId: string, orgId: string, callId: string) {
+/**
+ * `ago`: a leave told again as its first word had no answer, this many milliseconds after it. A seat taken since is
+ * another device's of theirs, or this one's back: it stays, with its media.
+ */
+export async function leaveCall(deps: CallsDeps, userId: string, orgId: string, callId: string, ago?: number) {
   const { call } = await callHere(deps, userId, orgId, callId);
   if (call.state !== "live") return;
+  const seatedBy = ago === undefined ? undefined : new Date(nowOf(deps).getTime() - ago);
+  if (seatedBy) {
+    const [seat] = await deps.db
+      .select({ updatedAt: callParticipants.updatedAt })
+      .from(callParticipants)
+      .where(and(eq(callParticipants.callId, call.id), eq(callParticipants.userId, userId)));
+    if (!seat || seat.updatedAt > seatedBy) return;
+  }
   // Their devices leave the media server too (`sfu` calls), named: it refuses a person with no name. Not awaited: the
   // leave never waits on the voice service, and the call's end or the service's 30 s presence window closes the session
   // anyway.
@@ -1225,7 +1244,7 @@ export async function leaveCall(deps: CallsDeps, userId: string, orgId: string, 
       request: { op: "close" },
     })
     .catch(() => null);
-  await personLeft(deps, call, userId);
+  await personLeft(deps, call, userId, "left", seatedBy);
 }
 
 /**
@@ -1247,6 +1266,8 @@ export async function personLeft(
       state: "left",
       leftAt:
         how === "left" ? unlessGuest(sql`true`, now) : unlessGuest(sql`${callParticipants.state} = 'joining'`, now),
+      // The media server's word that comes after a Leave or a removal makes neither a drop.
+      dropped: how === "dropped" && sql`(${callParticipants.dropped} or ${callParticipants.state} <> 'left')`,
       updatedAt: now,
       ...NO_MEDIA,
     })
@@ -1289,7 +1310,7 @@ export async function declineCall(deps: CallsDeps, userId: string, orgId: string
   const { call, channel } = await callHere(deps, userId, orgId, callId);
   const declined = await deps.db
     .update(callParticipants)
-    .set({ state: "declined", updatedAt: nowOf(deps) })
+    .set({ state: "declined", dropped: false, updatedAt: nowOf(deps) })
     .where(
       and(
         eq(callParticipants.callId, call.id),
@@ -1488,6 +1509,8 @@ export async function requireAgentCaller(
     .where(and(eq(agents.orgId, channel.orgId), eq(agents.id, agentId), isNull(agents.archivedAt)));
   if (!agent) throw new NotFoundError("Agent not found", "agent.not_found");
   if (!canTalkTo(agent, userId, speakerOf(membership))) throw await audienceError(db, agent, userId);
+  // Paused by an admin, it would sit there and answer nobody.
+  await assertAgentsOn(db, channel.orgId);
   if (channel.kind === "dm") {
     const refusal = noDmRefusal(membership, agent);
     if (refusal) throw refusal;
@@ -2131,7 +2154,7 @@ export async function sweepCalls(deps: CallsDeps): Promise<number> {
   const now = at.getTime();
   const gone = await deps.db
     .update(callParticipants)
-    .set({ state: "left", leftAt: unlessGuest(sql`true`, at), updatedAt: at, ...NO_MEDIA })
+    .set({ state: "left", leftAt: unlessGuest(sql`true`, at), dropped: true, updatedAt: at, ...NO_MEDIA })
     .where(
       and(
         eq(callParticipants.kind, "person"),

@@ -28,7 +28,7 @@ import type { Context, MiddlewareHandler } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { rangedResponse, storedResponse } from "../http/byte-range";
 import { requestLimitIp } from "../http/client-ip";
-import { contentOrigin, isAppHost, isContentHost } from "../http/content-host";
+import { contentOrigin, isAppHost, isContentHost, isUnderContentHost } from "../http/content-host";
 import { escapeHtml, isPageRequest, pageLocale } from "../http/error-page";
 import { version } from "../version";
 import {
@@ -50,7 +50,16 @@ const duration = z
   .union([z.number().int().min(1).max(DRIVE_LINK_MAX_MINUTES), z.literal("never")])
   .default(DRIVE_LINK_DEFAULT_MINUTES);
 const Link = z.object({ id: z.uuid(), url: z.string(), viewUrl: z.string(), expiresAt: z.string().nullable() });
-const Inspection = z.object({ title: z.string(), count: z.number(), snapshot: z.string(), link: Link.nullable() });
+const Inspection = z.object({
+  title: z.string(),
+  count: z.number(),
+  snapshot: z.string(),
+  link: Link.nullable(),
+  ended: z
+    .object({ reason: z.string().nullable(), cloud: z.literal(true).optional() })
+    .nullable()
+    .openapi({ description: "The operator ended this file's public link: `link` is null and it can't get another." }),
+});
 const tags = ["Drive"];
 const path = "/organizations/{orgId}/drive/public-link";
 const params = OrgParams.extend({ id: z.uuid() });
@@ -188,6 +197,7 @@ const PUBLIC_LINK = /^\/(?:s|api\/public-drive)\//;
  * plain 404 to all else, whatever the web server in front sends it: no route that reads a session or sets a cookie is
  * reached there. Any other name sends a public link to it, so no byte people or agents made leaves the app's. The
  * redirect's origin is the setting's, never the request's. All the content origin is asked for counts to `VISITS`.
+ * A name under it answers nothing at all.
  */
 export function contentHostGate(deps: AppDeps): MiddlewareHandler {
   return async (c, next) => {
@@ -195,6 +205,7 @@ export function contentHostGate(deps: AppDeps): MiddlewareHandler {
     if (!origin) return next();
     const { path, method } = c.req;
     const read = method === "GET" || method === "HEAD";
+    if (isUnderContentHost(deps.config, c.req.raw)) return unavailable();
     if (isContentHost(deps.config, c.req.raw)) {
       // The built files count apart: a presentation's first visit loads some 70, which would leave a shared network
       // few visits a minute.

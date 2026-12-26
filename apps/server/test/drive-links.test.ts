@@ -2,10 +2,19 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { eq, schema } from "@agenteschat/db";
+import { eq, schema, sql } from "@agenteschat/db";
 import { runMigration } from "@agenteschat/db/testing";
-import { grantScopes, purgeDeletedArtifacts, putHost, writePptx, writeXlsx } from "@agenteschat/engine";
+import {
+  grantScopes,
+  purgeDeletedArtifacts,
+  putHost,
+  setRestrictionNotices,
+  writePptx,
+  writeXlsx,
+} from "@agenteschat/engine";
 import { Hono } from "hono";
+import { createLogger } from "../src/logger";
+import { createOperatorApp } from "../src/operator/app";
 import { contentHostGate } from "../src/routes/drive-links";
 import {
   type Browser,
@@ -27,14 +36,24 @@ let channelId: string;
 let agentId: string;
 let requested: Record<string, unknown> | undefined;
 let lifetime: { minutes?: number; never_expires?: boolean };
+/** What the judge reads in the person's words: that they asked for the link, or nothing. */
+let asked: boolean;
 const PUBLIC_HOST = "https://files.example.com";
 type Link = { id: string; url: string; viewUrl: string; expiresAt: string | null };
 type Target = { artifactId: string };
-type Inspection = { snapshot: string; link: Link | null; count: number };
+type Inspection = { snapshot: string; link: Link | null; count: number; ended: { reason: string } | null };
 async function start(webDir?: string) {
   t = await createTestServer({
-    env: { DRIVE_PUBLIC_URL: PUBLIC_HOST, CONTENT_REPORT_EMAIL: "abuse@example.com" },
+    env: {
+      DRIVE_PUBLIC_URL: PUBLIC_HOST,
+      CONTENT_REPORT_EMAIL: "abuse@example.com",
+      ASKED_MEANS_APPROVED: "true",
+    },
     webDir,
+    judge: (kind, question) =>
+      kind !== "asked_for_link"
+        ? undefined
+        : { probabilities: { [question === "lasts" ? "unsaid" : asked ? "yes" : "no"]: 0.9 } },
     reply: (req) => {
       if (!requested || JSON.stringify(req.messages.at(-1)?.content).includes("tool_result"))
         return { chunks: ["OK."] };
@@ -62,6 +81,7 @@ async function start(webDir?: string) {
 beforeEach(async () => {
   requested = undefined;
   lifetime = { minutes: 15 };
+  asked = false;
   await start(resolve(import.meta.dir, "../../web"));
 });
 afterEach(() => t.close());
@@ -436,6 +456,36 @@ test("even at never ask, a person must confirm each agent request. Declined and 
   expect((await visit(new URL(link.url).pathname)).status).toBe(404);
 });
 
+test("asked for by name, even at never ask, the link is made at once, on the separate public host", async () => {
+  await grantScopes(t.db, orgId, agentId, [{ scope: "drive:write", connectionId: null }]);
+  await t.db
+    .update(schema.agents)
+    .set({ approvalsLevel: "never", approvalsLevelOwn: true })
+    .where(eq(schema.agents.id, agentId));
+  const artifactId = await file("cover.jpeg", "image/jpeg", "jpeg bytes");
+  requested = { file_id: artifactId };
+  lifetime = {};
+  asked = true;
+  const start = Date.now();
+  await owner(`${base}/channels/${channelId}/messages`, {
+    json: { body: "@dev give me a public link to the cover, for the printer" },
+  });
+  await t.drain();
+  expect(await t.db.$count(schema.approvals)).toBe(0);
+  const { link } = await review({ artifactId });
+  if (!link) throw new Error("missing link");
+  expectDay(link, start);
+  expect(link.viewUrl).toStartWith(`${PUBLIC_HOST}/api/public-drive/`);
+  const result = JSON.stringify(t.provider.calls.at(-1)?.request.messages);
+  expect(result).toContain(link.viewUrl);
+  const direct = link.viewUrl.replace(/view$/, "file.jpg");
+  expect(result).toContain(direct);
+  expect(await (await visit(direct)).text()).toBe("jpeg bytes");
+  // Turned off in Share, it is gone.
+  expect((await owner(`${path}/${link.id}`, { method: "DELETE" })).status).toBe(200);
+  expect((await visit(direct)).status).toBe(404);
+});
+
 test("an agent gets an anonymous .jpg and a viewer only after approval of the exact lifetime", async () => {
   await grantScopes(t.db, orgId, agentId, [{ scope: "drive:write", connectionId: null }]);
   const artifactId = await file("cover.jpeg", "image/jpeg", "jpeg bytes");
@@ -569,6 +619,40 @@ test("the content address answers public links alone, however its name is writte
   expect((await t.app.request("/api/health")).status).toBe(200);
   expect(await (await t.app.request("/robots.txt")).text()).not.toContain("Disallow");
   expect((await t.app.request("/report", { method: "POST" })).status).toBe(404);
+});
+
+test("nothing answers at a name under the content address, but the app's own addresses there still open", async () => {
+  const { short } = await publish({ artifactId: await file("poster.png", "image/png", "poster") });
+  const status = async (host: string, address: string, init: RequestInit = {}) =>
+    (await t.app.request(address, { ...init, headers: { host, ...NAVIGATES, ...init.headers } })).status;
+  const socket = async (host: string) => {
+    let opened = false;
+    const answer = await t.realtime.fetch(
+      new Request(`http://localhost/api/ws?orgId=${orgId}`, { headers: { host, upgrade: "websocket" } }),
+      { upgrade: () => (opened = true) } as never,
+      (r) => t.app.fetch(r),
+    );
+    return opened ? "opened" : answer?.status;
+  };
+  for (const host of ["www.files.example.com", "A.B.Files.example.com.", "x.files.example.com:8443"]) {
+    for (const address of ["/", "/login", "/api/health", "/api/auth/get-session", "/robots.txt", "/report", short])
+      expect([host, address, await status(host, address)]).toEqual([host, address, 404]);
+    expect(await status(host, "/api/auth/sign-in/email", { method: "POST", body: "{}" })).toBe(404);
+    expect(await socket(host)).toBe(404);
+  }
+  // A name that only ends alike is another one.
+  expect(await status("otherfiles.example.com", "/api/health")).toBe(200);
+  // The app and its site under the same domain as the content address.
+  t.config.DRIVE_PUBLIC_URL = "https://example.com";
+  t.config.PUBLIC_URL = "https://chat.example.com";
+  t.config.EXTRA_TRUSTED_ORIGINS = ["https://team.example.com"];
+  t.config.LANDING_URL = "https://www.example.com";
+  for (const host of ["chat.example.com", "team.example.com", "www.example.com"]) {
+    expect([host, await status(host, "/api/health")]).toEqual([host, 200]);
+    expect(await status(host, short)).toBe(307);
+  }
+  expect(await status("other.example.com", "/api/health")).toBe(404);
+  expect(await status("example.com", "/api/health")).toBe(404);
 });
 
 test("every request to the content address counts once to its visitor's limit, the built files to one of their own", async () => {
@@ -900,4 +984,251 @@ test("with nobody to read reports, or no email, nothing offers them", async () =
   expect((await visit("/report")).status).toBe(200);
   delete t.config.CONTENT_REPORT_EMAIL;
   await nothing();
+});
+
+const FULL = "operator-test-token-".padEnd(48, "x");
+const READ = "operator-read-token-".padEnd(48, "x");
+const REASON = "Terms 5: phishing";
+/** The operator API's public links: a read of one with the read-only token, a change with the full one. */
+function operator() {
+  const app = createOperatorApp(
+    { db: t.db, config: t.config, version: "test", log: createLogger("error") },
+    FULL,
+    READ,
+  );
+  const call = (path: string, token: string, json?: unknown) =>
+    app.request(`/api/operator/v1/public-links${path}`, {
+      method: json ? "PUT" : "GET",
+      headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+      body: json ? JSON.stringify(json) : undefined,
+    });
+  return {
+    find: (link: string) => call(`?${new URLSearchParams({ link })}`, READ),
+    set: (json: unknown, token = FULL) => call("", token, json),
+  };
+}
+const audited = async () =>
+  (await t.db.select().from(schema.auditLog).orderBy(schema.auditLog.id)).filter((row) =>
+    /^drive\.link_(ended|restored)$/.test(row.action),
+  );
+
+test("the operator ends one link: dead at every address, no other for its file, the reason told once, and undone", async () => {
+  const artifactId = await file("poster.png", "image/png", "poster");
+  const other = await publish({ artifactId: await file("other.png", "image/png", "other") });
+  const link = await publish({ artifactId }, "never");
+  const code = link.short.slice(3);
+  const { find, set } = operator();
+  const [user] = await t.db.select({ id: schema.users.id }).from(schema.users);
+  const ids = { orgId, linkId: link.id, artifactId, createdByUserId: user?.id, createdAt: expect.any(String) };
+
+  // From any of its addresses, on whatever name, to the ids and nothing else: never the file's name.
+  const addresses = [code, link.url, link.viewUrl, `https://old.example.net${link.api}/file.png?x=1`, `${link.url}.`];
+  for (const address of addresses) {
+    const found = await find(address);
+    expect(found.status).toBe(200);
+    expect(await found.json()).toEqual({ ...ids, ended: false, endedAt: null, reason: null });
+  }
+  for (const address of ["x".repeat(22), `${code}x`, "https://example.com/"])
+    expect((await find(address)).status).toBe(404);
+
+  const end = { link: link.viewUrl, ended: true, reason: REASON };
+  expect((await set(end, READ)).status).toBe(403);
+  for (const bad of [{ ...end, reason: undefined }, { ...end, reason: "x".repeat(65) }, { ...end, link: "" }, {}])
+    expect((await set(bad)).status).toBe(400);
+  expect((await set({ ...end, link: "x".repeat(22) })).status).toBe(404);
+  expect((await visit(link.short)).status).toBe(200);
+
+  const { snapshot } = await review({ artifactId });
+  const ended = await set(end);
+  expect(ended.status).toBe(200);
+  const answer = await ended.json();
+  expect(answer).toEqual({ ...ids, ended: true, endedAt: expect.any(String), reason: REASON });
+  // The same again: the same answer, its time included, and nobody told twice.
+  expect(await (await set(end)).json()).toEqual(answer);
+  expect(await audited()).toMatchObject([
+    { orgId, actorType: "system", action: "drive.link_ended", targetId: link.id, details: { reason: REASON } },
+  ]);
+
+  for (const url of [link.short, link.api, `${link.api}/view`, `${link.api}/file.png`])
+    expect((await visit(url)).status).toBe(404);
+  expect((await visit(other.short)).status).toBe(200);
+  // Nothing tells it from a link that never was: no page, no program's answer, no report of it.
+  const heard = async (named: string) => {
+    const page = { "sec-fetch-mode": "navigate", "sec-fetch-dest": "document", accept: "text/html,*/*" };
+    const reported = {
+      method: "POST",
+      headers: { origin: PUBLIC_HOST, "content-type": "application/json" },
+      body: JSON.stringify({ link: `${PUBLIC_HOST}/s/${named}`, reason: "other" }),
+    };
+    const answers: unknown[] = [];
+    for (const [address, init] of [
+      [`/s/${named}`, {}],
+      [`/s/${named}`, { headers: page }],
+      [`/api/public-drive/${named}/view`, { headers: page }],
+      ["/report", reported],
+    ] as const) {
+      const res = await visit(`${PUBLIC_HOST}${address}`, init);
+      answers.push([res.status, [...res.headers], await res.text()]);
+    }
+    return answers;
+  };
+  expect(await heard(code)).toEqual(await heard("x".repeat(22)));
+  const said = await review({ artifactId });
+  expect(said).toMatchObject({ link: null, ended: { reason: REASON } });
+  setRestrictionNotices("https://app.agentes.chat");
+  try {
+    expect((await review({ artifactId })).ended).toEqual({ reason: REASON, cloud: true } as Inspection["ended"]);
+  } finally {
+    setRestrictionNotices(ORIGIN);
+  }
+  // No new one, reviewed before or after; no other lifetime; and revoking it doesn't clear the way.
+  const refused = [
+    await owner(path, { json: { artifactId, snapshot } }),
+    await owner(path, { json: { artifactId, snapshot: said.snapshot } }),
+    await owner(`${path}/${link.id}`, { method: "PATCH", json: { minutes: 60 } }),
+    await owner(`${path}/${link.id}`, { method: "DELETE" }),
+  ];
+  for (const res of refused) {
+    expect(res.status).toBe(403);
+    expect(await res.json()).toMatchObject({ error: { code: "drive.link_ended", params: { reason: REASON } } });
+  }
+
+  const undone = await set({ link: code, ended: false });
+  expect(await undone.json()).toEqual({ ...ids, ended: false, endedAt: null, reason: null });
+  await set({ link: code, ended: false });
+  expect((await audited()).map((row) => row.action)).toEqual(["drive.link_ended", "drive.link_restored"]);
+  expect(await (await visit(link.short)).text()).toBe("poster");
+  expect(await review({ artifactId })).toMatchObject({ link: { url: link.url }, ended: null });
+});
+
+test("a link replaced since it was reported is ended by its file's id", async () => {
+  const artifactId = await file("poster.png", "image/png", "poster");
+  const reported = await publish({ artifactId });
+  const now = await publish({ artifactId });
+  const { find, set } = operator();
+  expect((await find(reported.url)).status).toBe(404);
+  expect(await (await find(artifactId)).json()).toMatchObject({ linkId: now.id, artifactId, ended: false });
+  expect((await set({ link: artifactId, ended: true, reason: REASON })).status).toBe(200);
+  expect((await visit(now.short)).status).toBe(404);
+  expect((await review({ artifactId })).ended).toMatchObject({ reason: REASON });
+  // A file with no link, and an id of nothing.
+  for (const id of [await file("other.png", "image/png", "other"), crypto.randomUUID()])
+    expect((await find(id)).status).toBe(404);
+});
+
+// Two connections: a real server only (`TEST_DATABASE_URL`); PGlite is one.
+test.skipIf(!process.env.TEST_DATABASE_URL)("ending a link waits for whoever is publishing its file", async () => {
+  const artifactId = await file("poster.png", "image/png", "poster");
+  const link = await publish({ artifactId });
+  let status = 0;
+  const end = async () => {
+    status = (await operator().set({ link: link.url, ended: true, reason: REASON })).status;
+  };
+  let ending: Promise<void> | undefined;
+  await t.db.transaction(async (tx) => {
+    // As a publish holds it, its transaction still open.
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`public:${orgId}:${artifactId}`}))`);
+    ending = end();
+    await Bun.sleep(300);
+    expect(status).toBe(0);
+  });
+  await ending;
+  expect(status).toBe(200);
+});
+
+test.skipIf(!process.env.TEST_DATABASE_URL)("a link replaced while it is ended by its file's id is ended", async () => {
+  const artifactId = await file("poster.png", "image/png", "poster");
+  await publish({ artifactId });
+  const { snapshot } = await review({ artifactId });
+  const replacing = async () =>
+    (await owner(path, { json: { artifactId, minutes: 60, snapshot } })).json() as Promise<Link>;
+  const ending = async () => (await operator().set({ link: artifactId, ended: true, reason: REASON })).status;
+  let both: Promise<[Link, number]> | undefined;
+  await t.db.transaction(async (tx) => {
+    // Both wait here, the replacement first.
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`public:${orgId}:${artifactId}`}))`);
+    const replaced = replacing();
+    await Bun.sleep(300);
+    both = Promise.all([replaced, ending()]);
+    await Bun.sleep(300);
+  });
+  const [link, status] = (await both) ?? [];
+  expect(status).toBe(200);
+  expect((await visit(new URL(link?.url ?? "").pathname)).status).toBe(404);
+});
+
+test.skipIf(!process.env.TEST_DATABASE_URL)(
+  "ids sent in capitals wait for the end of a link as any do, and are refused",
+  async () => {
+    const artifactId = await file("poster.png", "image/png", "poster");
+    await publish({ artifactId });
+    const { snapshot } = await review({ artifactId });
+    let asked: Promise<number[]> | undefined;
+    await t.db.transaction(async (tx) => {
+      // As an end holds it, just before its commit.
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`public:${orgId}:${artifactId}`}))`);
+      await tx.update(schema.drivePublicLinks).set({ endedAt: new Date(), endedReason: REASON });
+      const send = async (at: string, id: string) =>
+        (await owner(at, { json: { artifactId: id, minutes: 60, snapshot } })).status;
+      asked = Promise.all([
+        send(path, artifactId.toUpperCase()),
+        send(path.replace(orgId, orgId.toUpperCase()), artifactId),
+      ]);
+      await Bun.sleep(300);
+    });
+    expect(await asked).toEqual([403, 403]);
+  },
+);
+
+test("an ended link outlives its expiry, the cleanup and its file's time in the trash", async () => {
+  const artifactId = await file("poster.png", "image/png", "poster");
+  const expired = await publish({ artifactId }, 60);
+  const plain = await publish({ artifactId: await file("other.png", "image/png", "other") }, 60);
+  const { find, set } = operator();
+  await set({ link: expired.url, ended: true, reason: REASON });
+  await purgeDeletedArtifacts(t.engine.artifacts, new Date(Date.now() + 2 * day));
+  expect((await find(plain.url)).status).toBe(404);
+  await t.db.update(schema.drivePublicLinks).set({ expiresAt: new Date(0) });
+  expect((await review({ artifactId })).ended).toMatchObject({ reason: REASON });
+  await set({ link: expired.url, ended: false });
+  // Undone after it expired, it stays shut, and the file can have a new one.
+  expect((await visit(expired.short)).status).toBe(404);
+  const link = await publish({ artifactId }, "never");
+
+  await set({ link: link.url, ended: true, reason: REASON });
+  expect((await owner(`${base}/artifacts/${artifactId}`, { method: "DELETE" })).status).toBe(204);
+  expect((await owner(`${base}/artifacts/${artifactId}/restore`, { json: {} })).status).toBe(200);
+  expect(await review({ artifactId })).toMatchObject({ link: null, ended: { reason: REASON } });
+  // The trash closed it for good: undoing the end doesn't publish the file again.
+  await set({ link: link.url, ended: false });
+  expect((await visit(link.short)).status).toBe(404);
+  expect(await review({ artifactId })).toMatchObject({ link: null, ended: null });
+});
+
+test("an agent asking for a file whose link was ended hears so, before the approval and on one already waiting", async () => {
+  await grantScopes(t.db, orgId, agentId, [{ scope: "drive:write", connectionId: null }]);
+  const artifactId = await file("poster.png", "image/png", "poster");
+  const link = await publish({ artifactId }, "never");
+  requested = { file_id: artifactId };
+  const ask = async () => {
+    await owner(`${base}/channels/${channelId}/messages`, {
+      json: { body: "@dev give me a public link to my poster" },
+    });
+    await t.drain();
+    const { approvals } = (await (await owner(`${base}/approvals?status=pending`)).json()) as {
+      approvals: { id: string }[];
+    };
+    return approvals;
+  };
+  const heard = () => JSON.stringify(t.provider.calls.at(-1)?.request.messages.at(-1));
+  const [waiting] = await ask();
+  await operator().set({ link: link.url, ended: true, reason: REASON });
+  expect((await owner(`${base}/approvals/${waiting?.id}/approve`, { json: {} })).status).toBe(200);
+  await t.drain();
+  expect(heard()).toContain(`ended this file's public link, and it can't get another one: ${REASON}`);
+
+  expect(await ask()).toEqual([]);
+  expect(heard()).toContain(`ended this file's public link, and it can't get another one: ${REASON}`);
+  expect(await t.db.$count(schema.drivePublicLinks)).toBe(1);
+  expect((await visit(link.short)).status).toBe(404);
 });
