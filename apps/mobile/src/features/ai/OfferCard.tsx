@@ -38,6 +38,7 @@ import { joinNames } from "@agenteschat/client/lib/format";
 import { hostOf } from "@agenteschat/client/lib/import/shared";
 import { can } from "@agenteschat/client/lib/permissions";
 import { connectorName } from "@agenteschat/client/lib/scopes";
+import { skillTitle } from "@agenteschat/client/lib/skills";
 import { useTranslation } from "react-i18next";
 import { View } from "react-native";
 import { useOrg } from "@/providers/org";
@@ -48,8 +49,8 @@ import { whereText } from "../calendar/logic";
 import { AskDone, AskNote, AskWaiting } from "../chat/asks";
 import { useConnectNow } from "../connectors/connect";
 import { openWebPath } from "../links/open-web";
-import { openedFromCard } from "../settings/install-from-card";
 import { useDirectory, useMeId } from "../shared/hooks";
+import { openedFromCard } from "../skills/install";
 import { PersonLimitNote } from "../usage/people";
 import { AgentPackageCard } from "./AgentPackageCard";
 import { OfferApprovals } from "./OfferApprovals";
@@ -252,7 +253,7 @@ function UpdateSkills({ card, postedAt }: { card: Extract<Card, { kind: "update_
   const skills = useSkills(orgId, true);
   const rows = card.skillIds.map((id) => {
     const skill = skills.data?.find((s) => s.id === id);
-    return { id, name: skill?.name ?? "", state: skillUpdateState(skill, postedAt) };
+    return { id, name: skill ? skillTitle(skill) : "", state: skillUpdateState(skill, postedAt) };
   });
   const next = rows.find((r) => r.state === "waiting") ?? rows.find((r) => r.state === "open");
   const names = rows
@@ -348,7 +349,7 @@ function OpenScreen({ message, card }: { message: Message; card: Extract<Card, {
   const web = appPagePath(page.web, card);
   const allowed = Boolean(here || web) && (!page.may || can(org, page.may));
   const agentId = message.author.id ?? "";
-  const { lead, button } = openPageWords(t, card, message, {
+  const { title, lead, button } = openPageWords(t, card, message, {
     screen,
     web: !here,
     locale: i18n.language,
@@ -356,6 +357,7 @@ function OpenScreen({ message, card }: { message: Message; card: Extract<Card, {
   return (
     <AskNote
       agentId={agentId}
+      title={allowed ? title : undefined}
       lead={lead}
       // Who may not open it reads why, with no dead button over the line that says it.
       text={allowed ? undefined : t("rightHand.open.notAllowed", { screen })}

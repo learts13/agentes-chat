@@ -46,10 +46,19 @@ import { localCloneSlot } from "./git";
 import type { RequestScope } from "./handlers";
 import { readJson, writeJson } from "./json-file";
 import { readLines } from "./lines";
+import type { WrittenCall } from "./mcp";
 import { type NetworkConfig, networkConfig, networkKey } from "./network-state";
 import { type ParkedCli, type ParkedClis, parseParked } from "./parked-clis";
 import { PULL_TIMEOUT_MS } from "./pull";
-import { type FetchLike, FOLDER_ZIP_BYTES, pushStep, UPLOAD_TIMEOUT_MS, uploadUrl } from "./push";
+import {
+  type FetchLike,
+  FOLDER_ZIP_BYTES,
+  PUSH_DIRECT_HEADER,
+  pushStep,
+  UPLOAD_TIMEOUT_MS,
+  uploadUrl,
+  withDirectParts,
+} from "./push";
 import type { ScopeKind } from "./scope-gate";
 import { type ActivatedSecret, activatedSecret, handedSiteSecret, handleSecret, handOffSiteSecret } from "./secrets";
 import { agentCategorySlice, agentSlice, scopeOomPolicy } from "./service";
@@ -256,16 +265,24 @@ export interface BrainReclaimed {
 export type WorkerLinkFrame =
   /** To the worker. */
   | ({ type: "worker.state" } & WorkerState)
-  /** To the worker: its session ends (the server's did); it dials again and says hello. */
-  | { type: "worker.close" }
+  /** To the worker: its session ends (the server's did, `serverLeft`: by its own doing); it dials again and says hello. */
+  | { type: "worker.close"; serverLeft?: true }
   /** To the worker: a person takes control of its agent's desktop, which root sees and the worker's input doesn't. */
   | { type: "desktop.taken" }
   /** To the worker: how its upload went (the server's status and body), or why it didn't go. */
   | { type: "upload.reply"; uploadId: string; status?: number; body?: string; error?: string }
   /** From the worker: a piece of a `push`'s bytes (base64). */
   | { type: "upload.chunk"; uploadId: string; data: string }
-  /** From the worker: every piece was sent; upload them. */
-  | { type: "upload.end"; uploadId: string; contentType: string; name: string; sha256: string; step?: string }
+  /** From the worker: every piece was sent; upload them. `direct`: a part the server's bucket takes (`withDirectParts`). */
+  | {
+      type: "upload.end";
+      uploadId: string;
+      contentType: string;
+      name: string;
+      sha256: string;
+      step?: string;
+      direct?: boolean;
+    }
   /** From the worker: fetch the file of its `pull` request of this id, whose URL root takes from the request itself. */
   | { type: "pull.start"; pullId: string }
   /** To the worker: the server's status for its `pull`; the body's pieces follow. */
@@ -312,6 +329,11 @@ export type WorkerLinkFrame =
   | { type: "codex.auth"; account: string; auth: string }
   /** From the worker: its Grok Build refreshed the sign-in root keeps for all agents (`watchGrokAuth`). */
   | { type: "grok.auth"; account: string; auth: string }
+  /**
+   * From the worker: whether the Antigravity CLI's terminal sandbox starts here, as its turn's CLI said, and whether
+   * AppArmor holds it. Never which program: the owner lets that one through with sudo, so root says it.
+   */
+  | { type: "agy.sandbox"; starts: boolean; appArmor: boolean }
   /** To the worker: a delegated CLI's bridge, again for each turn; a null `token` closes it (`delegated-tools.ts`). */
   | ({ type: "bridge.token" } & DelegatedBridge)
   /** From the worker: that bridge is open and the CLI's relay may dial, or why not. */
@@ -324,6 +346,8 @@ export type WorkerLinkFrame =
       prepareId: string;
       error?: { code: MachineErrorCode; message: string };
     } & Partial<TurnContext>)
+  /** To the worker: a delegated CLI's model is writing a call of the worker's tools (`McpBridge.writing`). */
+  | { type: "turn.writing"; process: string; call: WrittenCall }
   /** To the worker: the calls in progress in a delegated session end, their process groups with them. */
   | { type: "turn.cancel"; session: string }
   /** To the worker: a line of the CLI of a task root hosts, for that task's logs. */
@@ -429,14 +453,14 @@ export interface SupervisorOptions {
   grant?: (kind: AccountKind, accountId: string) => Promise<AccountGrant | null>;
   /** What root launched for this agent on a sign-in with its own user: no stop by uid reaches it. */
   stopAccountScopes?: (uid: number) => void;
-  /** Its containers service (ADR 0169), which outlives its worker but not a network it is leaving. */
-  stopContainers?: (uid: number) => void;
   /** A turn's plan usage, for its account (`AccountManager.noteRateLimit`, `noteCodexRateLimits`). */
   usage?: (kind: AccountKind, accountId: string, info: unknown) => void;
   /** A refreshed ChatGPT sign-in root keeps for all agents (`AccountManager.keepCodexAuth`). */
   codexAuth?: (accountId: string, auth: unknown) => void;
   /** A refreshed Grok Build sign-in root keeps for all agents (`AccountManager.keepGrokAuth`). */
   grokAuth?: (accountId: string, auth: unknown) => void;
+  /** Whether the Antigravity CLI's terminal sandbox starts here for an agent's user. */
+  agySandbox?: (starts: boolean, appArmor: boolean) => void;
   /** A background shell of a session root hosts (`AccountBrains.toolNotice`). */
   toolNotice?: (agentId: string, notice: ToolNotice) => void;
   /** The worker asked to stop the CLI of its task root hosts (`AccountBrains.stopTask`). */
@@ -455,7 +479,10 @@ export interface SupervisorOptions {
   accounts?: (agentId: string) => string[];
   /** The language of the agent's person (`MachineAgent.locale`). */
   locale?: (agentId: string) => string | undefined;
-  /** Is the agent on this computer now? `agents.json` keeps the users of the deleted, archived and moved ones. */
+  /**
+   * Does the server name the agent here now, in its list or by asking something for it? `agents.json` keeps the users
+   * of the deleted, archived and moved ones.
+   */
   here?: (agentId: string) => boolean;
   /** Root's shared git cache (`systemGitCache`); without it a worker's clones get none. */
   gitCache?: (input: { connection: string; repo: string; github: string; uid: number }) => Promise<string | null>;
@@ -654,17 +681,16 @@ export class Supervisor {
   private async startRecent(users: AgentUser[]) {
     const { signal } = this.preparing;
     const since = Date.now() - RECENT_AGENT_MS;
-    const here = this.opts.here ?? (() => true);
     const quietIn = () => this.askedAt + (this.opts.quietMs ?? RECENT_AGENT_QUIET_MS) - Date.now();
     for (const [agentId, at] of [...this.recent].reverse()) {
       const user = users.find((u) => u.id === agentId);
-      if (!user || at < since || !here(agentId)) continue;
+      if (!user || at < since || !this.here(agentId)) continue;
       await this.prepared?.(agentId);
       do await new Promise((r) => setTimeout(r, Math.max(RECENT_AGENT_PAUSE_MS, quietIn())));
       while (!this.closed && quietIn() > 0);
       if (this.closed || ((this.opts.memAvailable ?? freeMemoryNow)() ?? 0) < MIN_FREE_BYTES) return;
       // The server's list of the agents here may have come meanwhile.
-      if (!here(agentId)) continue;
+      if (!this.here(agentId)) continue;
       // One that can't start is in the log; its next request tries again.
       await this.ready(this.entry(user, false), signal).catch(() => {});
     }
@@ -939,12 +965,12 @@ export class Supervisor {
   }
 
   /** The server's socket is gone: the workers' sessions end too. */
-  detach() {
+  detach(serverLeft = false) {
     this.online = false;
     this.handoffs.clear();
     for (const w of this.workers.values()) {
       if (!w.ready) continue;
-      this.send(w, { type: "worker.close" });
+      this.send(w, { type: "worker.close", ...(serverLeft ? { serverLeft: true } : {}) });
       w.ready = false;
       this.endSession(w, "The computer lost its connection to agentes.chat");
     }
@@ -1096,17 +1122,9 @@ export class Supervisor {
   drainNetwork(): number[] {
     const pending: number[] = [];
     for (const w of this.workers.values()) {
-      if (networkKey(w.user) === networkKey(this.network)) continue;
-      if (!w.proc) {
-        try {
-          w.user = this.withNetwork(w.user);
-        } catch {
-          // No process of this worker holds the old network (a held uid is reported by its pins), and its next
-          // start resolves the network again and fails that work with the reason. Waiting here would hold every
-          // agent's new work behind a launch that can't succeed.
-        }
-        continue;
-      }
+      // One that isn't running holds no network (a held uid is reported by its pins), and its next start resolves it.
+      // Resolved here, the pin saved would claim for the new network what of the agent's still runs on the old one.
+      if (!w.proc || networkKey(w.user) === networkKey(this.network)) continue;
       pending.push(w.user.uid);
       if (this.busy(w)) continue;
       this.retireIdle(w, w.proc, "applying network settings after its work finished");
@@ -1153,7 +1171,6 @@ export class Supervisor {
     w.networkRetiring = true;
     w.ready = false;
     this.opts.stopAccountScopes?.(w.user.uid);
-    this.opts.stopContainers?.(w.user.uid);
     this.endSession(w, why, true);
     this.endShows(w, why);
     for (const waiter of [...w.waiters]) waiter.reject(new RunnerError("dropped", why));
@@ -1491,9 +1508,28 @@ export class Supervisor {
     else w.trying = false;
   }
 
-  /** The agents whose worker can't start here now (`hello.workersFailed`). */
+  private here(agentId: string): boolean {
+    return this.opts.here?.(agentId) ?? true;
+  }
+
+  /** The agents of this computer whose worker can't start here now (`hello.workersFailed`). */
   workersFailed(): WorkerFailure[] {
-    return [...this.failing.values()].slice(0, WORKER_FAILURES_MAX);
+    return [...this.failing.values()].filter((f) => this.here(f.agentId)).slice(0, WORKER_FAILURES_MAX);
+  }
+
+  /**
+   * The agents the server names here changed: one that left is no longer told, one that came is. The next look
+   * (`recheck`) forgets one that left: back after it, it is told again once it is asked for.
+   */
+  agentsChanged() {
+    if (this.failing.size > 0) this.sayFailing();
+  }
+
+  /** An agent's user, network or check failed before its worker's start: told as one that can't start. */
+  refused(agentId: string, err: unknown) {
+    // A network that is changing over is a wait, and a worker that runs has started.
+    if (err instanceof NetworkChangingError || this.workers.get(agentId)?.proc) return;
+    this.cantStart(agentId, err instanceof Error ? err.message : String(err));
   }
 
   private cantStart(agentId: string, why: string) {
@@ -1503,13 +1539,13 @@ export class Supervisor {
     this.recheckLater();
     if (before?.error === error) return;
     this.failing.set(agentId, { agentId, since: before?.since ?? new Date().toISOString(), error });
-    this.sayFailing();
+    if (this.here(agentId)) this.sayFailing();
   }
 
   /** The agent's worker can start here again (or the agent is gone). */
   private canStart(agentId: string) {
     if (!this.failing.delete(agentId)) return;
-    this.sayFailing();
+    if (this.here(agentId)) this.sayFailing();
     if (this.failing.size > 0) return;
     this.rechecks = 0;
     if (this.recheckTimer) clearTimeout(this.recheckTimer);
@@ -1539,7 +1575,7 @@ export class Supervisor {
       for (const agentId of users.length > 0 ? [...this.failing.keys()] : []) {
         if (this.closed) return;
         const user = users.find((u) => u.id === agentId);
-        if (user) await this.tryAgain(user);
+        if (user && this.here(agentId)) await this.tryAgain(user);
         else this.canStart(agentId);
       }
     } catch (err) {
@@ -1744,6 +1780,9 @@ export class Supervisor {
         if (this.opts.send(f)) this.calls.set(f.callId, w);
         return;
       }
+      case "mcp.more":
+        if (this.calls.get(f.callId) === w) this.opts.send(f);
+        return;
       case "browser.pointer":
       case "desktop.pointer":
         // Its own agent's pointer only.
@@ -1950,6 +1989,10 @@ export class Supervisor {
     if (f?.type === "grok.auth") {
       const account = typeof f.account === "string" ? f.account : "";
       if (w.grokAuths.has(account)) this.opts.grokAuth?.(account, f.auth);
+      return;
+    }
+    if (f?.type === "agy.sandbox") {
+      if (typeof f.starts === "boolean") this.opts.agySandbox?.(f.starts, f.appArmor === true);
       return;
     }
     if (f?.type === "turn.context" || f?.type === "bridge.ready") {
@@ -2179,6 +2222,8 @@ export class Supervisor {
     }
   }
 
+  private readonly uploadFetch = withDirectParts((url, init) => (this.opts.fetch ?? fetch)(url, init));
+
   /** To the request's upload on the server this computer is paired with, with the machine token; from the worker only the file's name, type and hash. */
   private async upload(req: Push, body: Buffer, end: Record<string, unknown>, signal: AbortSignal) {
     const base = uploadUrl(this.opts.server, req.url);
@@ -2187,10 +2232,9 @@ export class Supervisor {
     const step = typeof end.step === "string" ? pushStep(end.step) : { method: "PUT", path: "" };
     if (!step) return { error: "Unknown upload step" };
     const target = `${base}${step.path}`;
-    const doFetch: FetchLike = this.opts.fetch ?? ((url, init) => fetch(url, init));
     const sha256 = typeof end.sha256 === "string" && /^[0-9a-f]{64}$/.test(end.sha256) ? end.sha256 : "";
     try {
-      const res = await doFetch(target, {
+      const res = await this.uploadFetch(target, {
         method: step.method,
         body: body as unknown as RequestInit["body"],
         headers: {
@@ -2200,6 +2244,7 @@ export class Supervisor {
           "x-agentes-file-name": typeof end.name === "string" ? end.name : "",
           "x-agentes-sha256": sha256,
           "x-agentes-upload-id": req.uploadId,
+          ...(end.direct === true && step.method === "PUT" && step.path ? { [PUSH_DIRECT_HEADER]: "1" } : {}),
         },
         signal: AbortSignal.any([AbortSignal.timeout(UPLOAD_TIMEOUT_MS), signal]),
       });

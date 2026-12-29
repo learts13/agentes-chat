@@ -1088,7 +1088,7 @@ export const envVars = {
   CONNECTOR_META_ADS_APPROVED: {
     schema: z.stringbool().default(false),
     description:
-      "On the agentes.chat Cloud, Meta Ads is listed as coming soon until Meta approves the app. Set to true once it is approved.",
+      "On the agentes.chat Cloud, until Meta approves the app, Meta Ads connects through Composio (`COMPOSIO_API_KEY`), or is listed as coming soon without it. Set to true once it is approved.",
     section: "Connectors",
   },
   CONNECTOR_TIKTOK_CLIENT_KEY: {
@@ -1221,7 +1221,7 @@ export const envVars = {
   CLI_RELEASES: {
     schema: z.stringbool().default(true),
     description:
-      "Whether connected computers follow each coding CLI's vendor releases (ADR 0327): an hourly job reads them from each vendor's download site and sends a new one to every computer once its hashes are confirmed. A failure on the way, or a rise in failed turns after, is an error report (`SENTRY_DSN`). A computer is never sent a version older than this server's own pins, and its runner never switches to a version older than the one it runs: turning this off, or holding a release, only stops it from reaching more computers. Off: no vendor is read, and computers are sent the pins this server was built with.",
+      "Whether connected computers follow each coding CLI's vendor releases (ADR 0327): an hourly job reads them from each vendor's download site and sends a new one to every computer once its hashes are confirmed. A failure on the way, or a rise in failed turns after, is an error report (`SENTRY_DSN`). A computer is never sent a version older than this server's own pins. On a computer whose setup installed the CLIs (the runner as a system service), its agents run that copy until their CLI is named, then each new release by itself: without `OPERATOR_API_TOKEN` every CLI counts as named; with it, a person names each one once, by sending a release of it to every computer. Holding a release (operator API) takes those agents back at once to the release before, or to their computer's own copy; turning this off takes them to their computer's own copy. Where such a computer has no copy of its own, or one too old to run turns, its agents run every release sent, and neither moves them back unless the earlier version is still on its disk. A computer that installs its own CLIs keeps the version it runs: for it, both only stop a release it doesn't have yet. Off: no vendor is read, and computers are sent the pins this server was built with.",
     section: "Agents",
   },
   CLI_CHANNEL: {
@@ -1233,7 +1233,7 @@ export const envVars = {
   COMPOSIO_API_KEY: {
     schema: z.string().optional(),
     description:
-      "Composio project API key: Gmail and Outlook mailboxes for agents (ADR 0038) and the connectors that go through Composio, Google Drive, Slack and more (ADR 0107). Without it, Gmail and Outlook don't appear among the email connectors and those services are unavailable; IMAP mailboxes still work.",
+      "Composio project API key: Gmail and Outlook mailboxes for agents (ADR 0038) and the connectors that go through Composio, Google Drive, Slack and more (ADR 0107). Without it, those OAuth connections don't appear; Gmail can still be connected with an app password, from its own Gmail entry in the app list, on a server with IMAP (ADR 0038 addendum of 2026-11-20).",
     section: "Composio",
     secret: true,
   },
@@ -1276,7 +1276,8 @@ export const envVars = {
   },
   MAIL_IMAP_ENABLED: {
     schema: z.stringbool().default(true),
-    description: "IMAP/SMTP mailboxes for agents (iCloud, hosting providers, any server). `false` hides them.",
+    description:
+      "IMAP/SMTP mailboxes for agents (Gmail with an app password when Composio is absent, iCloud, hosting providers, any server). `false` hides them.",
     section: "Email for agents",
   },
   MAIL_POLL_SECONDS: {

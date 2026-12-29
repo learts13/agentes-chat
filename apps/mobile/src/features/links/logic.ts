@@ -1,5 +1,6 @@
 import type { AiStatus, AppNotification, NotificationKind, NotificationSource, RecentPlace } from "@agenteschat/client";
 import { APP_PAGES } from "@agenteschat/client/lib/app-pages";
+import { isServerUrl } from "@agenteschat/client/lib/custom-tools";
 import { openTarget, ROUTINE_TROUBLE, targetPath } from "@agenteschat/client/lib/notifications";
 import { STILL_HERE_KIND } from "../calls/logic";
 import { deviceHref, deviceNoticeOf } from "../devices/logic";
@@ -46,6 +47,8 @@ export type AppHref =
   | "/routines"
   | "/issues"
   | "/connectors"
+  | `/connectors/address?url=${string}`
+  | `/connectors/service/${string}`
   | `/connectors/tools?id=${string}`
   | "/me/members"
   | "/me/approvals"
@@ -329,9 +332,9 @@ export function notificationHref(
   if (n.kind === "plan_model_dropped") return isSafeId(s.agentId) ? `/agent-model/${s.agentId}` : null;
   // An agent paused on its budget: its page, where its budget is raised.
   if (n.kind === "budget_paused") return isSafeId(s.agentId) ? `/agent/${s.agentId}` : "/usage";
-  // Someone gave an agent the person's plan: their AI accounts, where the agents on each plan are.
-  // Whom a plan serves is the account's own: AI accounts too, where each account opens its usage.
-  if (n.kind === "plan_lent" || n.kind === "plan_serves") return "/ai-accounts";
+  // Someone gave an agent the person's plan, or one is almost at its limit: their AI accounts, each with its use and
+  // the agents on it. Whom a plan serves is the account's own: AI accounts too, where each account opens its usage.
+  if (n.kind === "plan_lent" || n.kind === "plan_serves" || n.kind === "plan_near_limit") return "/ai-accounts";
   // What the right hand found (ADR 0177 §1) opens where it is fixed: the AI accounts, the agent whose budget it is,
   // the computer, the connections. A database is reconnected on the web alone, and a cause this build doesn't know
   // has no screen: neither opens anything here, so the tap goes to its web page (`notificationWebPath`).
@@ -352,6 +355,11 @@ export function notificationHref(
   if (n.kind === "app_created")
     return isSafeId(s.agentId) ? `/agent/${s.agentId}` : s.routineId ? routineHref(s.routineId) : null;
   if (n.kind === "join_request") return "/join-requests";
+  // Asked to connect a service: its page here, or the form for a server by its address.
+  if (n.kind === "admin_ask" && n.latest?.reason === "connector" && s.connector)
+    return isServerUrl(s.connector)
+      ? `/connectors/address?url=${encodeURIComponent(s.connector)}`
+      : `/connectors/service/${encodeURIComponent(s.connector)}`;
   if (n.kind === "proposal_waiting" || n.kind === "proposal_applied") return IMPROVEMENTS_HREF;
   // Someone who joined: Membros, where they now are (the app has no "say hi" of its own for them).
   if (n.kind === "invitation_accepted") return "/me/members";

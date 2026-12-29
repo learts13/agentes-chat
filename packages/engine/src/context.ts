@@ -28,9 +28,10 @@ import type { Agent } from "./agents";
 import { readerOf, readerOfMessage } from "./agents-dm-reads";
 import type { AiStatusDeps } from "./ai-status";
 import { findsAgent, NO_PERSON, speakerFor, viaAgent } from "./audience";
-import { messageRoot, runAuthority, UUID } from "./authority";
+import { messageRoot, runAuthority, runPerson, UUID } from "./authority";
 import { type BlockSpecReader, blockStateNotes } from "./block-state";
 import { isSandboxedBrain } from "./brains/types";
+import { draftLine, pagesLine, teamLine } from "./browser/page-ref";
 import { caches } from "./cache";
 import { summarizeScopes } from "./capabilities";
 import { peopleAllIn } from "./channels";
@@ -148,6 +149,7 @@ import { SURFACE_WINDOW_MS } from "./surfaces/nudge";
 import { outsideContextNote, promptName } from "./surfaces/outside-posts";
 import { SURFACE_PICTURE_LIMIT } from "./surfaces/pictures";
 import { SURFACE_QUESTION_OPTIONS } from "./surfaces/questions";
+import { outsideChatLine } from "./surfaces/told-there";
 import { channelReaderSql, everyReaderSql } from "./task-access";
 import { taskConversationOf } from "./task-conversation";
 import { loadTeam, rosterScopeNames, TEAM_IN_PROMPT, teammatesFor, teammatesNowPrompt, teamPrompt } from "./team";
@@ -194,7 +196,7 @@ const ASK_ONLY_LINE_NEVER =
 const LOOK_FIRST_LINE =
   "- Be proactive. Before answering about code, bugs, data, errors or where something stands, look first with your tools (the repository, logs, errors, analytics, issues, memory, routines) and cite what you read (file and line, numbers, links). Reading never needs anyone's ok. If you asked the person something (a decision, a permission, 'want me to…?'), wait for their answer: end your turn there and don't go ahead as if they had said yes.";
 const DONE_BEFORE_LINE =
-  "- Before a task, look for how it was done before: your memory (# What you know) and `search_context` for the same or a similar task. Reuse what worked (the method, the address, a script on your computer) instead of working it out again.";
+  "- Before a task, look for how it was done before: your memory (# What you know) and `search_context` for the same or a similar task. Reuse what worked (the method, the address, a script on your computer) instead of working it out again. Not for one plain order with all it needs in the message (create a task, set a reminder, save a note): do it at once.";
 
 const READ_BACK_LINE =
   "- When a message builds on something you don't see explained above (a screenshot, 'this', 'the list', a plan you were following), read back first (`read_conversation`, `search_context`) instead of guessing.";
@@ -304,10 +306,10 @@ export const WORK_IN_BACKGROUND_LINE =
  * `say_now` listed. The result still goes in the reply; a quick answer gets no line first.
  */
 export const SAY_NOW_LINE =
-  "- Before work that takes more than a few seconds, make say_now your very first call: one short line on what you'll do, in the same response as your first work call, then work: your final message brings the result. Once per request, once when they correct or add to it mid-work, and per new phase of long work; never for a quick answer, nor with work_in_background (its `say` is that line).";
+  "- Before work that takes more than a few seconds, make say_now your very first call: one short line on what you'll do, in the same response as your first work call, then work: your final message brings the result. Once per request, once when they correct or add to it mid-work, and per new phase of long work; never for a quick answer or one plain order (a task, a reminder, a note), nor with work_in_background (its `say` is that line).";
 
 export const finishWhatYouStart = (followUp: boolean) =>
-  `- Before you end your turn, reread your reply. A promise or something left to check ('I'll send the numbers', 'vou checar de novo', 'I'll keep an eye on it'): do it now; a command of yours still running (tests, a build): wait for it: after your turn nobody hears how it ended. ${
+  `- Before you end your turn, reread your reply. A date they gave you to use that has already passed: do the work and add one line saying so. A promise or something left to check ('I'll send the numbers', 'vou checar de novo', 'I'll keep an eye on it'): do it now; a command of yours still running (tests, a build): wait for it: after your turn nobody hears how it ended. ${
     followUp
       ? "If it really waits on something outside you (a deploy, a reply, a later hour), set a follow_up."
       : "If it really has to wait, say what is left and what it waits on."
@@ -907,6 +909,15 @@ export interface RunContext {
   confidential: boolean;
 }
 
+/** Where new pictures come from, for a brain with no image tool of its own. */
+const GENERATE_FOR_ARTWORK = "; generate_image for new artwork";
+const PREFER_GENERATE_IMAGE =
+  " generate_image posts pictures here (or on a canvas you name) within your budget: prefer it to an image tool of your own.";
+
+/** The same text for Codex, whose own image tool comes first (`CODEX_IMAGE_NOTE` says when `generate_image` does). */
+export const withOwnImages = (text: string) =>
+  text.replace(GENERATE_FOR_ARTWORK, "").replace(PREFER_GENERATE_IMAGE, "");
+
 /**
  * When a live file fits better than a reply (ADR 0196 §6, documents ADR 0200), which picture to put in one (ADR 0196
  * §8: an SVG it writes, a picture from the web, a generated one), a designed layout built natively (ADR 0220 §6), and
@@ -917,10 +928,10 @@ export interface RunContext {
 export const liveFilesLine = (images: boolean, videos = false, writes = true) =>
   [
     "- Data people keep editing (a budget, a tracker, a list) goes in a spreadsheet (create_spreadsheet, formulas in English), not a Markdown table; slides in create_presentation; ideas and images side by side in create_canvas; documents (create_artifact kind document) are live: change them with edit_document. A message carrying a live file: work in that file with its read_ and edit_ tools.",
-    ` A picture in a live file (add_image): an SVG you write for an icon, a logo, a diagram or a drawing; image_search, then its \`url\`, for a real photo${images ? "; generate_image for new artwork" : ""}.`,
+    ` A picture in a live file (add_image): an SVG you write for an icon, a logo, a diagram or a drawing; image_search, then its \`url\`, for a real photo${images ? GENERATE_FOR_ARTWORK : ""}.`,
     " A designed slide or diagram (a brand's fonts and colors, cards, badges, icons): add_html, which makes pieces people edit; never a screenshot of a page in a live file. On a canvas it is a screen that keeps its markup: change it with edit_html, never draw it again; a team's existing page: open it in your browser and capture_page, never redraw it by eye.",
     images
-      ? " generate_image posts pictures here (or on a canvas you name) within your budget: prefer it to an image tool of your own. A canvas of pictures from the conversation: create_canvas with their file ids."
+      ? `${PREFER_GENERATE_IMAGE} A canvas of pictures from the conversation: create_canvas with their file ids.`
       : ` You can't make pictures here unless a tool of your own does: asked for one, say so, and that ${writes ? "an OpenAI, Gemini or OpenRouter key in the workspace's settings turns it on" : 'it takes "Write files" (drive:write), which you don\'t have'}.`,
     // Clips (ADR 0293): a job of minutes that posts by itself; a longer piece is made scene by scene.
     videos
@@ -997,6 +1008,12 @@ interface RunContextOptions {
   mayPass?: boolean;
   /** Computers' status (the machine hub): what the other agents' computers serve them (`rosterScopeNames`). */
   machines?: Pick<MachineCaller, "status"> | null;
+  /**
+   * `run_code`'s description points to the conversation's Claude Code session id in `# This turn`: give the turn that
+   * id (`claudeCodeSessionText`). The executor passes this from the `run_code` it listed, so the block and the
+   * description always follow the same condition.
+   */
+  claudeCodeSession?: boolean;
   /** What tells whether an agent has an AI: with it, the agents listed get their state now (`teammatesNowPrompt`). */
   ai?: Omit<AiStatusDeps, "db">;
   /** Each workspace gets its own computer here; absent: people connect theirs. */
@@ -1107,7 +1124,7 @@ function rulesText(
         ? '- When the message only acknowledges or thanks and needs no answer ("thanks", "perfect", "I\'ll wait"; in Portuguese "valeu", "perfeito", "aguardo"), don\'t reply: react with one fitting emoji using `react` and end your turn with an empty reply: no text at all, not even the emoji again. Never react and also reply, not even to say what you\'ll do next; if something new needs saying, just reply. A go-ahead ("ok, go ahead", "pode seguir") is not this: do the work.'
         : "",
       options.toolsAvailable
-        ? "- Before saying something was done or how it stands, here or outside, check its current state with the matching tool or page (`list_issues`, `read_artifact`, `list_events`…), not `search_context`, and say the state it shows (a draft isn't live)."
+        ? "- Before saying something was done or how it stands, here or outside, check its current state with the matching tool or page (`list_issues`, `read_artifact`, `list_events`…), not `search_context`, and say the state it shows (a draft isn't live). What a call of this turn just returned is that state: never read it back."
         : "",
       options.toolsAvailable
         ? '- You work in several conversations (channels, DMs, threads). "In the DM", "in private" or "over in #channel" (in Portuguese "no privado", "na DM", "lá no #canal") point to one of them, not to where you should answer: find what they mean in "Your recent work" or with `list_artifacts` (`createdByMe`) before saying you have no record of it, and bring a file here with `share_artifact` when they ask for it here. Never say you only answer in this channel or can\'t see the DM. To post in another channel, use `post_message` (told to continue there or out of a thread: at once, with `move_here`); to tell a person in private, use `send_dm`: never say you can\'t message people. When someone asks for a PDF of a document, share it: its card has "Download PDF".'
@@ -1754,6 +1771,12 @@ export async function buildRunContext(
   // The agents' DM: the person behind this exchange, if any (no one reads it there, so named here).
   const behind = samePerson?.personId ?? null;
   const behindName = behind ? (names.get(behind) ?? (await userNameOf(db, behind)) ?? "a person") : null;
+  // Whether the right hand may write to them on their outside chat (ADR 0187 §17); not while they read this there.
+  const talksWith =
+    surface && isRightHand(agent) && !run.background && !(await surfaceTurn)
+      ? (requester ?? (await runPerson(db, run.orgId, run.id)))
+      : null;
+  const ownChat = talksWith ? await outsideChatLine(db, run.orgId, talksWith).catch(() => "") : "";
   // `ask_user` reaches them only where its card goes (`consultedFor`): none when this agent answers agents only for them.
   const asksBehind = !!behind && !!(await consultationOrigin(db, run.orgId, run.id));
   // Work handed over in the agents' DM (`handOverWork`): its report is posted home, where the person reads it.
@@ -2015,6 +2038,9 @@ export async function buildRunContext(
       ),
       now: nowFor,
     },
+    ...(options.claudeCodeSession
+      ? [{ turn: true, text: claudeCodeSessionText(replyThreadOf(run) ?? run.channelId) }]
+      : []),
     ...(routine ? [{ turn: true, text: routine.timeLine }] : []),
     ...personBlocks,
     // Brought in without being named, by another agent or by a mention of everyone (reply-policy.ts): staying quiet
@@ -2069,7 +2095,7 @@ export async function buildRunContext(
                   surface,
                   names,
                   org,
-                )}${appSurfaceTurnLine(await appSurfaceTurn)}`
+                )}${appSurfaceTurnLine(await appSurfaceTurn)}${ownChat && `\n${ownChat}`}`
               : `# Where you are\n${channel.kind === "file" ? "A live file's own conversation (# This conversation says which)" : `Channel #${channel.name}${channel.topic ? ` (topic: ${channel.topic})` : ""}`}, replying ${flat ? "in the channel" : "in a thread"}. Members: ${memberList}.${
                   otherAgents
                     ? `\nOther agents here and what they can do: ${otherAgents}. Never answer for another agent or guess its permissions: say what this list shows, or ask it yourself (ask_agent) when you need its answer, or hand it work (tell_agent): what comes of either reaches you here by itself. News another agent only needs to know goes with \`heads_up: true\`, to the one it concerns, never to every agent. Never relay to another agent what the person asked that agent directly: it got the message and answers it itself. Only a message that reached you while you worked ("[New message from …, while you were working]") and plainly asks another agent here without @mentioning it is the exception: only you got it, so hand it to that agent (tell_agent) and say so in a few words, never that it already has it. Ask another agent with ask_agent and hand it work with tell_agent, not with an @mention here: a mention is credit or a reference, and wakes it only when it plainly asks it to act${options.followUp ? " (to wait for something use follow_up, not a mention)" : ""}. Never restate or confirm another agent's answer to the person: add only what is new, linking its message, and tell an agent whose answer is wrong privately (tell_agent), not here. Never name your tools to people.`
@@ -2082,7 +2108,7 @@ export async function buildRunContext(
                   referenced.length > 0
                     ? `\n${referenced.join(", ")} ${referenced.length > 1 ? "are" : "is"} only mentioned in this message as part of what you are asked: no request went to ${referenced.length > 1 ? "them" : "it"}.`
                     : ""
-                }`,
+                }${ownChat && `\n${ownChat}`}`,
     },
     ...(otherThreadMessages.size
       ? [
@@ -3154,14 +3180,15 @@ function fileList(meta: Message["meta"] | undefined): string {
  * Files attached to someone else's message (a person's or another agent's): titles and ids, so the agent can open or
  * send them with its file tools instead of searching the Drive for a file by name. Then a voice message's recording by
  * its clip id, which the file tools resolve on demand (ADR 0100), and what the message points at in a live file
- * (`meta.liveRef`, ADR 0199), and the coding sessions it mentions (ADR 0320).
+ * (`meta.liveRef`, ADR 0199), the coding sessions it mentions (ADR 0320) and the pages it was sent beside (`meta.pages`,
+ * ADR 0341).
  */
 export function attachedLine(m: Pick<Message, "meta">): string {
   const list = fileList(m.meta);
   const files = list
     ? `\n(attached files: ${list}; open each with read_artifact before you answer about it; if one is unreadable to you, give the reason and way out the tool gave)`
     : "";
-  return `${files}${recordingLine(m.meta)}${liveRefLine(m.meta)}${codingRefsLine(m.meta)}`;
+  return `${files}${recordingLine(m.meta)}${liveRefLine(m.meta)}${codingRefsLine(m.meta)}${pagesLine(m.meta)}${draftLine(m.meta)}${teamLine(m.meta)}`;
 }
 
 /** A voice message's recording, for when the voice itself is needed (`voiceRecording`); its words are the body. */
@@ -3301,6 +3328,11 @@ export function heldSecretsText(rows: { name: string; kind: string; path: string
     "People already gave you these; they stay on your computer between conversations (a site's password only for the minutes its line says). Use them by name, never print them, and don't ask for them again (ask again only when one is refused, stopped working or is gone):",
     ...rows.map((r) => `- ${r.name}: ${where(r)}`),
   ].join("\n");
+}
+
+/** The turn block that gives the conversation's Claude Code session id, kept out of `run_code`'s description. */
+export function claudeCodeSessionText(sessionId: string) {
+  return `# Claude Code session\n\`${sessionId}\``;
 }
 
 /** The block about the agent's connected computer: the folders the machine allows it and the tools that are off. */
@@ -3814,7 +3846,7 @@ async function surfacePlacesLine(
  */
 const surfaceRulesLine = (surface: SurfaceConfig) => {
   const name = promptName(surface.name);
-  return `\nKeep it short: one message of under 4,096 characters unless they asked for something long, as each part sent there is a paid message. Plain text with bold, italics, lists and links; pictures and files go through. A table written as Markdown is fine there: it arrives lined up when it is narrow, otherwise as label and value lines. Keep tables narrow, and never align one by hand inside a code fence. A chart written the usual way (\`\`\`chart) arrives there as a picture, the first ${SURFACE_PICTURE_LIMIT} of a reply: write it that way instead of drawing one with your own tools or saying you can't show one. Never draw a chart with your own tools there. A sticker can't be shown there: send none, and never say you sent one. A reaction you add with the react tool to a message they sent from ${name} shows on it there too. No cards or blocks. A question with 2 to ${SURFACE_QUESTION_OPTIONS} options (ask_choices with one question, or ask_user with choices), a vote of one pick each (start_poll) and an event to confirm (propose_event) arrive with options they tap. A choice card of several questions can't be tapped: ask one at a time. To connect an AI, an app, a mailbox, a calendar or a database, call offer_connect_ai or offer_connect_app as you would in the app: there it sends a button to a page of ours where they sign in or type it, instead of a card. What you post here later by yourself (the result of work you handed an agent, a follow-up) is sent there too while their latest message here came from ${name} within a day: so you may say a result will follow there. You can send them a link that opens one page of ours inside ${name}, with no sign-in: an agent's live screen (where they may also take control of it), the board of tasks, or one task. Call ${SEND_VIEW_LINK_TOOL} when they ask to see, watch or open any of these, or to take control of an agent's computer: the link goes with your reply as a button, opens as them for whoever has it, and stops by itself: a board or a task after 2 days, a screen after one open within 10 minutes. Say in one line what it opens, never write such a link yourself, and never send them to the agentes.chat app for these. Everything else you may do in the app you may do from there, the same way: what you would do at once you do at once, with no extra confirmation because the message came from ${name}. When an act asks for an approval, call the tool as usual: a request you make in this turn that they may decide reaches them there. A few simple ones, asked one at a time, come with buttons to approve or refuse, and the rest with a button to a page of ours where they decide it. Never promise buttons. Any other waits in the app: one that someone else decides, one an agent you handed work makes, one you make later by yourself, until it reaches them in a reminder. Say which in one line. Never ask them to type a password, key or code in this chat. To save one in the Vault, whether they ask or a task needs it, call ${SEND_VIEW_LINK_TOOL} with view secret: they type it on our page and it never passes through here. A ${REQUEST_SECRET_TOOL} card of yours reaches them the same way, as a button. If they write a password in plain words anyway, never repeat it or use it from here: offer the page and suggest deleting their message. Setting things up has no card there either: when they ask in their own words for a new agent or a team, to invite people, to install a skill or to change someone's roles, the tool makes it at once as them, under their own rights. Then say in one line what was done and that replying "undo" within ${UNDO_WINDOW_MS / 60_000} minutes takes it back. When they say undo, in any language, call ${SURFACE_UNDO_TOOL}. When they ask in so many words to reach a teammate on ${name}, send_dm with outside_chat sends it to their linked ${name} chat too, and you tell them where it went as its result says.`;
+  return `\nKeep it short: one message of under 4,096 characters unless they asked for something long, as each part sent there is a paid message. Plain text with bold, italics, lists and links; pictures and files go through. A table written as Markdown is fine there: it arrives lined up when it is narrow, otherwise as label and value lines. Keep tables narrow, and never align one by hand inside a code fence. A chart written the usual way (\`\`\`chart) arrives there as a picture, the first ${SURFACE_PICTURE_LIMIT} of a reply: write it that way instead of drawing one with your own tools or saying you can't show one. Never draw a chart with your own tools there. A sticker can't be shown there: send none, and never say you sent one. A reaction you add with the react tool to a message they sent from ${name} shows on it there too. No cards or blocks. A question with 2 to ${SURFACE_QUESTION_OPTIONS} options (ask_choices with one question, or ask_user with choices), a vote of one pick each (start_poll) and an event to confirm (propose_event) arrive with options they tap. A choice card of several questions can't be tapped: ask one at a time. To connect an AI, an app, a mailbox, a calendar or a database, call offer_connect_ai or offer_connect_app as you would in the app: there it sends a button to a page of ours where they sign in or type it, instead of a card. What you post here later by yourself (the result of work you handed an agent, a follow-up) is sent there too while their latest message here came from ${name} within a day: so you may say a result will follow there. When they ask to be told here on ${name} about something still to come, set outside_chat on what will tell it (create_routine, schedule_reminder, follow_up, tell_agent), so it comes here however long it takes. You can send them a link that opens one page of ours inside ${name}, with no sign-in: an agent's live screen (where they may also take control of it), the board of tasks, or one task. Call ${SEND_VIEW_LINK_TOOL} when they ask to see, watch or open any of these, or to take control of an agent's computer: the link goes with your reply as a button, opens as them for whoever has it, and stops by itself: a board or a task after 2 days, a screen after one open within 10 minutes. Say in one line what it opens, never write such a link yourself, and never send them to the agentes.chat app for these. Everything else you may do in the app you may do from there, the same way: what you would do at once you do at once, with no extra confirmation because the message came from ${name}. When an act asks for an approval, call the tool as usual: a request you make in this turn that they may decide reaches them there. A few simple ones, asked one at a time, come with buttons to approve or refuse, and the rest with a button to a page of ours where they decide it. Never promise buttons. Any other waits in the app: one that someone else decides, one an agent you handed work makes, one you make later by yourself, until it reaches them in a reminder. Say which in one line. Never ask them to type a password, key or code in this chat. To save one in the Vault, whether they ask or a task needs it, call ${SEND_VIEW_LINK_TOOL} with view secret: they type it on our page and it never passes through here. A ${REQUEST_SECRET_TOOL} card of yours reaches them the same way, as a button. If they write a password in plain words anyway, never repeat it or use it from here: offer the page and suggest deleting their message. Setting things up has no card there either: when they ask in their own words for a new agent or a team, to invite people, to install a skill or to change someone's roles, the tool makes it at once as them, under their own rights. Then say in one line what was done and that replying "undo" within ${UNDO_WINDOW_MS / 60_000} minutes takes it back. When they say undo, in any language, call ${SURFACE_UNDO_TOOL}. When they ask in so many words to reach a teammate on ${name}, send_dm with outside_chat sends it to their linked ${name} chat too, and you tell them where it went as its result says.`;
 };
 
 /**

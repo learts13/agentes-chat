@@ -92,6 +92,7 @@ import { useApi } from "@/api/context";
 import { FoldedBody } from "@/chat/FoldedBody";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { brandCover } from "@/components/BrandArt";
+import { CodingModeRow } from "@/components/CodingModeRow";
 import { ConnectorIcon, connectionMark } from "@/components/ConnectorIcon";
 import { useRoutineOffer, useStartRoutine } from "@/components/ConnectRoutine";
 import { FlowTitle } from "@/components/FlowTitle";
@@ -337,6 +338,7 @@ export function ConnectorDialog({
                 value={t("connectors.toolsCount", { count: item.tools })}
                 onOpen={() => setPage("tools")}
               />
+              {item.server && <CodingModeRow server={item.server} name={name} editable={acts.change} />}
               {routine && acts.change && <RoutineRow app={item.def?.id ?? null} />}
             </SettingRows>
             {item.toolsError && <Alert>{t("toolReview.unreadable", { reason: item.toolsError })}</Alert>}
@@ -989,7 +991,6 @@ function ToolsPage({ item, editable }: { item: ConnectedItem; editable: boolean 
   const base = server ? reviewToolsOf(t, server) : catalogReviewTools(t, item);
   // Picks made here, kept over the list until it is read again.
   const [levels, setLevels] = useState<Record<string, ToolDecision>>({});
-  const [decided, setDecided] = useState<Set<string>>(new Set());
   const [query, setQuery] = useState("");
   // A fresh list says what was saved: the picks step aside.
   const [seen, setSeen] = useState(server);
@@ -1003,12 +1004,14 @@ function ToolsPage({ item, editable }: { item: ConnectedItem; editable: boolean 
     if (!server) return;
     const next = levelOfUse(tool, use);
     if (next === tool.level && !tool.pending) return;
-    const nextLevels = { ...levels, [tool.name]: next };
-    const nextDecided = new Set(decided).add(tool.name);
-    setLevels(nextLevels);
-    setDecided(nextDecided);
+    setLevels({ ...levels, [tool.name]: next });
     save.mutate(
-      { id: server.id, label: server.label, tools: reviewDecisions(base, nextLevels, nextDecided) },
+      {
+        id: server.id,
+        label: server.label,
+        // This tool alone: the others' levels may have changed since this page read them.
+        tools: reviewDecisions([tool], { [tool.name]: next }, new Set([tool.name])),
+      },
       {
         onError: (e) => {
           setLevels(levels);
@@ -1107,7 +1110,7 @@ export function ServerInstructions({ server }: { server: CustomServer }) {
       {
         id: server.id,
         label: server.label,
-        tools: reviewDecisions(reviewToolsOf(t, server), {}, new Set()),
+        tools: [],
         ...instructionsSave(server, next, saved),
       },
       {

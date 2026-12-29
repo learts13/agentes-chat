@@ -15,8 +15,9 @@ import { publishChannelEvent, publishMessageCreated } from "./events";
 import { queueLiveActivityRun } from "./live-activity-queue";
 import type { MachineHub } from "./machine-hub";
 import { cancelOrgTasks, type TaskCall } from "./machine-tasks";
-import { insertMessage, type Message, messageView } from "./messages";
+import { type Message, messageView } from "./messages";
 import { resolveQuestionNotifications } from "./notification-producers";
+import { insertReplyWithOffers } from "./offer-cards";
 import { can, type Membership, requireActiveMembership } from "./organizations";
 import { enqueue, jobsOfRun, type OutboxPump, releaseJobs } from "./outbox";
 import { type AgentQuestionRow, publishQuestion, syncQuestionMessage } from "./questions";
@@ -252,10 +253,15 @@ export async function interruptRun(pubsub: PubSub | undefined, runId: string, me
   if (pubsub) await pubsub.publish(RUN_INTERRUPT_TOPIC, { type: "run.interrupt", runId, messageId }).catch(() => {});
 }
 
-/** Each worker process listens, so a cancel, a pause or an interrupt reaches the instance that runs it. */
-export function listenForRunCancels(pubsub: PubSub) {
+/**
+ * Each worker process listens, so a cancel, a pause or an interrupt reaches the instance that runs it. `stopTurn`: ends
+ * the canceled run's turn on the computer that may still hold it (`stopHeldTurn`), with no instance waiting for it.
+ */
+export function listenForRunCancels(pubsub: PubSub, stopTurn?: (machineId: string, runId: string) => void) {
   const offCancel = pubsub.subscribe(RUN_CANCEL_TOPIC, (event) => {
-    if (typeof event.runId === "string") abortLocalRun(event.runId);
+    if (typeof event.runId !== "string") return;
+    abortLocalRun(event.runId);
+    if (typeof event.heldOn === "string") stopTurn?.(event.heldOn, event.runId);
   });
   const offPause = pubsub.subscribe(RUN_PAUSE_TOPIC, (event) => {
     if (typeof event.runId === "string") pauseLocalRun(event.runId);
@@ -495,7 +501,7 @@ export async function stopRun(
           sent || !actor.agentId
             ? []
             : await tx.select({ name: agents.name }).from(agents).where(eq(agents.id, actor.agentId));
-        heldPost = await insertMessage(tx, {
+        heldPost = await insertReplyWithOffers(tx, {
           orgId,
           channelId: moved.channelId,
           threadId: replyThreadOf(moved),
@@ -604,7 +610,13 @@ export async function stopRun(
   if (previous !== "queued") await revokeRunToolTokens(db, { runId: run.id }).catch(() => {});
   // The worker running it (here or on another instance) aborts and posts what was written (`stopCanceled`).
   abortLocalRun(run.id);
-  if (deps.pubsub) await deps.pubsub.publish(RUN_CANCEL_TOPIC, { type: "run.cancel", runId: run.id }).catch(() => {});
+  // Its computer may be away with the turn still running there: left by a worker that stopped, or no longer waited for.
+  const left = run.transcript as { reattach?: { machineId: string }; interruptedTurn?: { held?: string } } | null;
+  const heldOn = left?.reattach?.machineId ?? left?.interruptedTurn?.held;
+  if (deps.pubsub)
+    await deps.pubsub
+      .publish(RUN_CANCEL_TOPIC, { type: "run.cancel", runId: run.id, ...(heldOn ? { heldOn } : {}) })
+      .catch(() => {});
   if (deps.pubsub && previous === "running")
     await cancelTurnThere({ db, pubsub: deps.pubsub }, orgId, run.id).catch(() => {});
   // Waiting on its plan or budget: its note or card says it won't run when the limit is back.

@@ -98,6 +98,7 @@ import {
   type SiteIcons,
   settleAllUnanswered,
   settlePlanNearLimits,
+  stopHeldTurn,
   sweepBrowserDevices,
   sweepEndedInboxes,
   sweepExpiredVoice,
@@ -112,6 +113,7 @@ import {
   type WikiGitSyncDeps,
   wakeParkedWithRoom,
   wakeSnoozedNotifications,
+  withSharingAsked,
   workerLive,
 } from "@agenteschat/engine";
 import { isExpectedError } from "./http/errors";
@@ -432,7 +434,8 @@ export function startWorkers(deps: WorkerDeps) {
       }
       running = true;
       try {
-        await job();
+        // Woken from a phone's request, a tick isn't part of it: its jobs are other people's too (ADR 0346).
+        await withSharingAsked(false, job);
       } catch (error) {
         log.error("background job failed", { job: name, error });
       } finally {
@@ -988,7 +991,11 @@ export function startWorkers(deps: WorkerDeps) {
 
   const offWake = deps.pubsub.subscribe(WAKE_TOPIC, () => void ticks.get("outbox")?.());
   // A person canceled a run: the instance executing it aborts it.
-  const offCancel = listenForRunCancels(deps.pubsub);
+  const { machines: hub } = deps;
+  const offCancel = listenForRunCancels(
+    deps.pubsub,
+    hub && ((machineId, runId) => void stopHeldTurn(hub, machineId, runId)),
+  );
 
   return {
     /** Process the outbox now instead of waiting for the next interval. */

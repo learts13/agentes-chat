@@ -11,6 +11,7 @@ import type { PackageCard } from "@agenteschat/tokens/agent-package";
 /** Types of the private web-app API (`/api/app/*`, apps/server/src/routes/app). */
 
 import type { CanvasPreview, DocumentPreview, SheetPreview, SlidesPreview } from "@agenteschat/live";
+import type { CodingMode } from "@agenteschat/providers/coding";
 import type { CodeSuggestion } from "../code/types";
 import type { ChatPrefs } from "../lib/chat-look";
 import type { RoleId } from "../lib/new-agent";
@@ -307,7 +308,10 @@ export interface AuthConfig {
   feedbackRelay?: boolean;
   /** The largest file the server takes, in bytes (ADR 0328); absent: a server from before, which takes 256 MB. */
   maxFileBytes?: number;
-  /** What a person asked for may go out without a card at the "risky" level (ADR 0338). Absent: no. */
+  /**
+   * What a person asked for may go out without a card at the "risky" level (ADR 0338). Absent: no, and a server from
+   * before new agents started private (`useNewAgentsStartPrivate`), so it is always sent.
+   */
   askedMeansApproved?: boolean;
   /** Every workspace gets a computer of its own (the Cloud); absent: a server too old to say. */
   workspaceComputer?: boolean;
@@ -596,6 +600,11 @@ export interface User {
   /** Their own area, asked once during the onboarding (`WORK_AREAS`), or `skipped`; null until asked. */
   workArea?: string | null;
   /**
+   * What they send from a phone where agents are may go to AI companies (ADR 0346): null until they choose. Absent: a
+   * server from before the question, which has neither blocks nor reports of messages (ADR 0347).
+   */
+  aiSharing?: boolean | null;
+  /**
    * The server sends product analytics about them where it has it (`AuthConfig.analytics`): what they
    * chose, else on, but off where the law asks first. Absent (a server from before it): on.
    */
@@ -603,6 +612,10 @@ export interface User {
   /** They didn't choose yet and the law asks first where they are: the onboarding asks. */
   productAnalyticsAsk?: boolean;
 }
+
+/** What a report of a message says is wrong (ADR 0347). */
+export const MESSAGE_REPORT_REASONS = ["harassment", "hate", "sexual", "scam", "illegal", "other"] as const;
+export type MessageReportReason = (typeof MESSAGE_REPORT_REASONS)[number];
 
 /** ADR 0056 §8: `hold` pauses the agents, `suspended` closes the workspace. */
 export type StandingState = "active" | "hold" | "suspended";
@@ -2387,6 +2400,8 @@ export interface ActiveRun {
   status: RunStatus;
   /** The message that started it (the live row goes right after it). */
   triggerMessageId?: string | null;
+  /** Who asked for it, when their request is in this conversation. Absent on an older server. */
+  askedById?: string | null;
   startedAt?: string | null;
   /** Last sign of life from the worker. */
   heartbeatAt?: string | null;
@@ -2554,6 +2569,8 @@ export type ChannelEvent =
       errorParams?: Record<string, string>;
       /** The message that started the run (anchors its live row). */
       triggerMessageId?: string | null;
+      /** `running`: who asked for it, when their request is in this conversation. */
+      askedById?: string;
       startedAt?: string | null;
       /** A routine's background run: never the conversation's working indicator. */
       background?: boolean;
@@ -3132,6 +3149,8 @@ export interface ConnectorDef {
   address?: "optional" | "required";
   /** Connects through Composio (ADR 0107): its page signs in. Unavailable on a server without Composio. */
   via?: "composio";
+  /** Composio would connect it with no app of the workspace's own, but this self-hosted server doesn't have it. */
+  composioOffers?: true;
   /** Where it connects, by the way this server picked (a `remote_mcp` entry's address). */
   serverUrl: string;
   /** Brand icon served by this app, null for a monogram: one color (`/connectors/github.svg`) or its maker's colors (`/brands/paypal.svg`). */
@@ -3435,6 +3454,7 @@ export interface Proposal {
     | "corrected"
     | "seen"
     | "skill"
+    | "outside"
     | "asked"
     | "budget"
     | "no_channel"
@@ -4066,7 +4086,7 @@ export interface CustomServer {
   iconUrl?: string | null;
   /** A service through Composio (ADR 0107): its address means nothing to people. */
   via?: "composio";
-  /** The one-click server it is at an address of one's own: its catalog id. */
+  /** The catalog id of the one-click server it is at an address of one's own, or of its service through Composio. */
   preset?: string;
   /** `needs_reconnect`: its Composio account stopped working; no tools until Reconectar. Older servers leave it out. */
   status?: "active" | "needs_reconnect";
@@ -4082,6 +4102,11 @@ export interface CustomServer {
   instructions?: { text: string; cut: boolean; maxChars: number } | null;
   /** Agents granted its tools get `instructions` after their own. Older servers leave it out (on). */
   useInstructions?: boolean;
+  /**
+   * A coding app's connection (ADR 0320 addendum of 2026-12-26): how much the app does on its own in a session an
+   * agent starts through it. Older servers leave it out: the row isn't shown.
+   */
+  codingMode?: CodingMode;
   /** Last time someone saved the tools' levels; null = never (the tools still work as they came in). */
   reviewedAt: string | null;
   createdAt: string;
@@ -4122,6 +4147,11 @@ export interface OAuthStart {
   authorizeUrl: string;
   via?: "computer";
   pendingId?: string;
+  /**
+   * What is left to try should the server's own page refuse this sign-in: the workspace's own app there, which it
+   * went with, or the computer's way. Absent: only the same sign-in again.
+   */
+  ifRefused?: "own_app" | "computer";
 }
 
 /**
@@ -5342,6 +5372,14 @@ export interface MessageCards {
   approvals?: Approval[];
 }
 
+/** What was edited, deleted or brought back in a channel in the last two minutes (`include=changes`). */
+export interface MessageChanges {
+  /** Its top-level messages as they are now. */
+  messages: Message[];
+  /** The ids of those no longer there. */
+  gone: string[];
+}
+
 export interface ArtifactFilters {
   /** Words in the title, the text or the conversation's name. */
   q?: string;
@@ -5890,6 +5928,11 @@ export interface Routine {
   scriptsAllowed?: boolean;
   /** A habit fits it, allowed or not: its page shows the switch then. Absent from older servers. */
   scriptable?: boolean;
+  /**
+   * The viewer's own chat on an outside app its message also goes to, as they asked the assistant (ADR 0187 §17). Null
+   * for anyone else's routine and absent from older servers.
+   */
+  toldThere?: { name: string } | null;
 }
 
 /** Why a routine's script was retired; an unknown code reads as a plain retirement. */
@@ -6038,6 +6081,8 @@ export type RoutinePatch = Partial<Omit<RoutineInput, "name">> & {
   scriptsAllowed?: boolean;
   /** The model its runs think with (ADR 0331): `auto` or one its agent's AI offers; null: its agent's. */
   model?: string | null;
+  /** `false` stops telling its person on their outside chat; `true` takes that back, and never starts it. */
+  toldThere?: boolean;
 };
 
 /** `GET …/routines/{id}/model`: what it may think with, for who may change it. */
@@ -6768,6 +6813,11 @@ export interface Machine {
    * until its runner knows, or from an older server.
    */
   codexSandbox?: "mxc" | "unelevated" | "none" | null;
+  /**
+   * Linux: Gemini's own commands don't run there, since its CLI's sandbox doesn't start. `program`: what an AppArmor
+   * profile has to let through, where that is what holds it. Null or absent where they run, or until its runner knows.
+   */
+  geminiHeld?: { program: string | null } | null;
   /** ADR 0036 §8 (protocol 10): what the machine allows, as last reported. Absent until the machine reports it. */
   access?: MachineAccess | null;
   /** ADR 0040 (protocol 12): whether the agent browser can run there; null or absent when its runner doesn't say. */
@@ -7025,7 +7075,9 @@ export type AdminAsk =
   /** The server's owner, to choose what turns voice into text. */
   | { what: "voice" }
   /** Who manages connectors, to connect what an agent's Connect card (its message) names. */
-  | { what: "connector"; messageId: string };
+  | { what: "connector"; messageId: string }
+  /** The same, for a service by its id in the catalog, or a server by its address. */
+  | { what: "connector"; connector: string };
 
 /** A switch on a computer (`RunnerTools`' keys): `POST …/access/allow` turns one on, `…/access/reduce` off. */
 export type MachineTool = MachineToolName | "browser" | "desktop" | "terminal";
@@ -8188,9 +8240,11 @@ export interface BrainOption {
   defaultModel: string | null;
   /**
    * `partial`: Codex on a Windows computer without MXC, in Codex's own sandbox: its commands write only in the agent's
-   * folders, but the internet is kept from them only in part. Absent from an older server.
+   * folders, but the internet is kept from them only in part. `held`: Gemini on a Linux computer where its CLI's own
+   * commands don't run (`Machine.geminiHeld`), which its page says how to allow; `blocked`: the same, with no command
+   * that allows them. Absent from an older server.
    */
-  sandbox?: "partial";
+  sandbox?: "partial" | "held" | "blocked";
   /**
    * Antigravity: the newest Gemini isn't among its models, and why: the computer's agentes.chat is too old to bring a
    * CLI that runs it (`app_old`), its CLI predates it where the computer's setup installs it (`cli_old`), or no
@@ -9381,6 +9435,8 @@ export interface NotificationSource {
   codeSessionId?: string;
   /** `mail_unanswered` of one conversation: which, in the email of `agentId`. */
   mailThreadId?: string;
+  /** `admin_ask` to connect a service: its id in the connectors catalog, or a server's address. */
+  connector?: string;
   /** Channel name, thread title, issue title, topic title, mission or routine name (or the computer's name). */
   label?: string;
 }
@@ -10455,8 +10511,6 @@ export interface PlanAccountUsage extends PlanAccountInfo {
   kinds?: { kind: PlanUseKind; tokens: number; percent: number | null }[];
   /** Handoffs led the week: the agent that took most of that work, to ask directly. Absent: an older server. */
   hint?: { kind: "handoffs"; agentId: string } | null;
-  /** What the month's tokens would cost through the API: older servers alone send it. */
-  equivalentUsd?: number | null;
 }
 
 /** `GET …/usage/plans`: every plan account by computer, and the API per agent this month. */
@@ -10493,8 +10547,6 @@ export interface AgentUsageSource {
   lastDay: string | null;
   /** The account it thinks with now. */
   now: boolean;
-  /** Plan: what it would cost through the API. Older servers alone send it. */
-  equivalentUsd?: number | null;
   /** API: what it cost (money only). */
   costUsd?: number;
   /** API: this month's spend over the agent's budget. */
@@ -10532,8 +10584,6 @@ export interface AgentPlanUsage {
   month: string;
   money: boolean;
   tokens: number;
-  /** Older servers alone send it (`AgentUsageSource.equivalentUsd`). */
-  equivalentUsd?: number | null;
   sources: AgentUsageSource[];
   /** Every day of the month so far: tokens per source key. */
   days: { date: string; tokens: Record<string, number> }[];
